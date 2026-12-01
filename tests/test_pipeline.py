@@ -346,3 +346,26 @@ def test_weather_points_change_rebuilds_history(api, store, tmp_path):
     assert calls() - n1 <= 2                                       # resume: only the unsettled latest month(s)
     wm = build_weather_map(store, reg2)
     assert wm["countries"] and wm["countries"][0]["normal_years"] >= 3
+
+
+def test_duplicate_flow_keys_are_flagged():
+    """Two operators publishing the same flow must be flagged; an entry/exit pair (net flow) must not."""
+    import numpy as np
+    import pandas as pd
+    from gasdash.export import _warn_duplicate_keys
+    idx = pd.date_range("2026-10-01", periods=30, freq="D", tz="UTC")
+    rng = np.random.default_rng(0)
+    base = 700 + rng.normal(0, 30, 30)
+    pf = pd.DataFrame({"A": base, "B": base * 1.0005, "C": 400 + rng.normal(0, 30, 30), "X": base}, index=idx)
+    grp = pd.DataFrame({"key": ["A", "B", "C"], "sign": [1, 1, 1]})
+    assert _warn_duplicate_keys("s", grp, pf) == [("A", "B")]
+    net = pd.DataFrame({"key": ["A", "X"], "sign": [1, -1]})
+    assert _warn_duplicate_keys("s", net, pf) == []
+
+
+def test_norway_points_have_no_known_duplicates():
+    import yaml
+    cfg = yaml.safe_load(open("config/entsog_points.yaml"))
+    keys = {s["id"]: [k if isinstance(k, str) else k["key"] for k in s.get("keys", [])] for s in cfg["series"]}
+    assert "DE-TSO-0002ITP-00105entry" not in keys["no_emden"]          # Thyssengas copy of GUD
+    assert len(keys["no_dornum"]) == 1                                    # three keys, one flow

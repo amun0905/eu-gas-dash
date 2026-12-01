@@ -21,18 +21,19 @@ series:
   - id: no_emden
     group: Norway
     label: Emden (DE + NL)          # Norsea Gas Terminal / Europipe I & Norpipe
+    # Each operator reports its own share, so these add up - EXCEPT Thyssengas (DE-TSO-0002ITP-00105),
+    # which republishes GUD's figure (identical on 181/181 days, Jun-Nov 2026) and would double-count it.
     keys:
       - DE-TSO-0005ITP-00081entry   # Emden (EPT1) (GUD)
       - DE-TSO-0009ITP-00080entry   # Emden (EPT1) (OGE)
-      - DE-TSO-0002ITP-00105entry   # Emden (EPT1) (Thyssengas)
       - NL-TSO-0001ITP-00160entry   # Emden (EPT1) (GTS)
   - id: no_dornum
     group: Norway
     label: Dornum (DE)              # Europipe II
+    # GUD "Dornum / NETRA", OGE "Dornum / NETRA" and OGE "Dornum GASPOOL" all publish the SAME total
+    # (identical on 182/182 days, Jun-Nov 2026), so only one is used.
     keys:
-      - DE-TSO-0005ITP-00188entry   # Dornum / NETRA (GUD)
-      - DE-TSO-0009ITP-00126entry   # Dornum / NETRA (OGE)
-      - DE-TSO-0009ITP-00525entry   # Dornum GASPOOL (OGE) - check with `gasdash points` it isn't a duplicate
+      - DE-TSO-0005ITP-00188entry   # Dornum / NETRA (GUD) = total Dornum landing
   - id: no_zeebrugge
     group: Norway
     label: Zeebrugge ZPT (BE)       # Zeepipe

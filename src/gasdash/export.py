@@ -379,6 +379,27 @@ def to_gwh_per_day(value: pd.Series, unit: pd.Series) -> pd.Series:
     return out
 
 
+def _warn_duplicate_keys(sid: str, grp: pd.DataFrame, pf: pd.DataFrame) -> list[tuple[str, str]]:
+    """Several operators can publish the same physical flow under different keys. Summing those double-counts
+    (this happened at Dornum and Emden), so flag any two same-sign keys in a series that are near-identical."""
+    keys = [(r["key"], float(r.get("sign", 1) or 1)) for _, r in grp.iterrows() if r["key"] in pf]
+    dupes = []
+    for i, (a, sa) in enumerate(keys):
+        for b, sb in keys[i + 1:]:
+            if sa != sb:
+                continue                                  # entry minus exit pairs are meant to differ
+            both = pf[[a, b]].dropna()
+            both = both[(both[a].abs() > 1) | (both[b].abs() > 1)]
+            if len(both) >= 14:
+                same = ((both[a] - both[b]).abs() <= 0.01 * both[[a, b]].abs().max(axis=1)).mean()
+                if same >= 0.9:
+                    dupes.append((a, b))
+                    log.warning("flows %s: %s and %s are identical on %.0f%% of %d days; they probably report the "
+                                "same flow and are being double-counted (fix config/entsog_points.yaml)",
+                                sid, a, b, 100 * same, len(both))
+    return dupes
+
+
 def flow_matrix(flows: pd.DataFrame, resolved: pd.DataFrame, index: pd.DatetimeIndex):
     """-> (values per series [GWh/d], nomination-only mask per series, per-key LNG by country)."""
     if flows.empty or resolved.empty:
@@ -407,6 +428,7 @@ def flow_matrix(flows: pd.DataFrame, resolved: pd.DataFrame, index: pd.DatetimeI
             total = total.add(v.fillna(0) * sign)
         total[~any_val] = float("nan")
         values[sid] = total
+        _warn_duplicate_keys(sid, grp, pf)
         nominated[sid] = used_nom & ~any_pf
     # LNG send-out by country from the matched LNG entry points (cross-check for ALSI)
     lng = {}
