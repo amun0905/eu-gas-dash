@@ -255,10 +255,16 @@
     o.tooltip.formatter = weekTooltip(uS, d1());
     o.series = cats.flatMap((k) => [
       line(`${IDX.categories[k]}`, pts(t, comb.series[k].net.slice(i0)), col(k), { showSymbol: true, symbolSize: 5 }),
-      line(`${IDX.categories[k]} (futures only)`, pts(t, t.map((x) => { const j = fAt.get(x); return j == null ? null : futr.series[k].net[j]; })), col(k),
+      line(`${IDX.categories[k]}`, pts(t, t.map((x) => { const j = fAt.get(x); return j == null ? null : futr.series[k].net[j]; })), col(k),
            { showSymbol: true, symbolSize: 5, lineStyle: { width: 2, color: col(k), type: "dashed" } }),
     ]);
-    o.legend.data = cats.map((k) => IDX.categories[k]);
+    o.legend.data = cats.map((k) => IDX.categories[k]);    // solid and dashed share a name, so one click toggles both
+    o.tooltip.formatter = (ps) => {
+      if (!ps.length) return "";
+      const rows = ps.filter((p) => p.value && p.value[1] != null).map((p) =>
+        `<div style="display:flex;gap:10px;justify-content:space-between"><span>${p.marker}${esc(p.seriesName)}${p.seriesIndex % 2 ? " <i>(futures only)</i>" : " (F+O)"}</span><b>${signed(p.value[1], d1())}</b></div>`).join("");
+      return `<div style="min-width:240px"><div style="margin-bottom:4px;color:${css("--text-secondary")}">Week to ${fmtDayY.format(ps[0].axisValue)}</div>${rows}<div style="color:${css("--text-muted")};margin-top:4px">${uS()}</div></div>`;
+    };
     plot("c-opt").setOption(o, true);
     fillTable("#card-opt", seriesTableW(t, cats.flatMap((k) => [
       { name: `${IDX.categories[k]} F+O`, data: comb.series[k].net.slice(i0) },
