@@ -390,3 +390,55 @@ datasets:
       p10: float
       p90: float
       points_id: str
+
+  # ============================================================ ESMA : Commitment of Traders (weekly position reports)
+  # Aggregate long/short positions by ITS 4 category for each gas futures contract, as trading venues report
+  # them to ESMA under MiFID II Art. 58. Read from the Solr index behind ESMA's CODER register (no key).
+  # Two report types: COMB = futures and options combined (2018->), FUTR = futures only (from 4 Sep 2026).
+  # Venues often re-publish whole histories as amendments, so the latest publication wins (version_column).
+  esma_cot:
+    description: Weekly Commitment of Traders positions for European gas futures (ESMA, MiFID II Art. 58)
+    source: esma
+    query: window
+    time_column: refDate
+    keys: [refDate, product, reportType, category, side]
+    version_column: published
+    chunk_days: 31
+    lookback_days: 42          # amendments to recent weeks are common
+    start: "2018-01-01"
+    max_staleness_hours: 400   # weekly: positions on Friday, published the following Tue/Wed, plus a few days' slack
+    options:
+      bootstrap_days: 60       # weekly data: a first update without a backfill still gets a few reports
+      # tv_mic:wp_vpcode -> how the site labels it. other_is_mwh: the venue's older reports carry unit OTHER but
+      # are MWh (checked against its MWh-labelled reports). Weeks reported in LOTS can't be converted
+      # (a gas lot is 1 MW over the delivery period, so its MWh size varies) and are left off the charts.
+      products:
+        "NDEX:TFM":  {hub: TTF, venue: ICE Endex, other_is_mwh: true}
+        "XPSF:G3BM": {hub: TTF, venue: EEX}
+        "NDEX:GNM":  {hub: THE, venue: ICE Endex, other_is_mwh: true}
+        "XPSF:G0BM": {hub: THE, venue: EEX}
+        "NDEX:PEG":  {hub: PEG, venue: ICE Endex, other_is_mwh: true}
+        "XPSF:G5BM": {hub: PEG, venue: EEX}
+        "NDEX:IGA":  {hub: PSV, venue: ICE Endex, other_is_mwh: true}
+        "XPSF:GCBM": {hub: PSV, venue: EEX}
+        "XPSF:GBBM": {hub: ZTP, venue: EEX}
+        "XPSF:GEBM": {hub: PVB, venue: EEX}
+        "XPSF:G8BM": {hub: CEGH VTP, venue: EEX}
+    columns:
+      refDate: datetime        # the Friday the positions refer to
+      published: datetime
+      product: str             # MIC:venue product code, e.g. NDEX:TFM
+      venue: str
+      venueName: str
+      contract: str
+      reportType: str          # COMB | FUTR
+      status: str              # NEWT | AMND | CANC
+      unit: str
+      category: str            # ifi | ifu | oth | com | ope
+      side: str                # long | short
+      risk_reducing: float
+      other: float
+      total: float
+      change: float            # as reported (total, since the previous report)
+      pct_oi: float
+      persons: float           # people holding a position in the category (same on both sides; null if withheld)

@@ -23,7 +23,7 @@
   let rerender = null;
 
   const PAGES = [["index.html", "Storage"], ["lng.html", "LNG"], ["flows.html", "Flows"],
-                 ["events.html", "Events"], ["auctions.html", "Auctions"], ["weather.html", "Weather"], ["sources.html", "Sources"]];
+                 ["events.html", "Events"], ["auctions.html", "Auctions"], ["cot.html", "CoT"], ["weather.html", "Weather"], ["sources.html", "Sources"]];
 
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   // Categorical slots in fixed order (validated palette); colour follows the entity, never its rank.

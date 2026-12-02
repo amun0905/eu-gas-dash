@@ -369,3 +369,43 @@ def test_norway_points_have_no_known_duplicates():
     keys = {s["id"]: [k if isinstance(k, str) else k["key"] for k in s.get("keys", [])] for s in cfg["series"]}
     assert "DE-TSO-0002ITP-00105entry" not in keys["no_emden"]          # Thyssengas copy of GUD
     assert len(keys["no_dornum"]) == 1                                    # three keys, one flow
+
+
+def test_esma_parse_layout():
+    from gasdash.sources.esma import parse_docs
+    doc = {"tv_mic": "NDEX", "wp_vpcode": "TFM", "wp_refdt": "2026-11-20T00:00:00Z", "wp_pubdt": "2026-11-24T14:49:02Z",
+           "wp_rptype": "COMB", "wp_sts": "NEWT", "wp_munit": "MWHO", "wp_pos_name": ["Number of positions"],
+           "wp_ifu_lo": ["0", "371429672", "371429672", "0", "11483311", "11483311", "0", "19", "19", "533"],
+           "wp_ifu_sh": ["0", "197089582", "197089582", "0", "9716808", "9716808", "0", "10", "10"],
+           "wp_oth_lo": ["0", "445402", "445402", "0", "-394554", "-394554", "0", "0", "0", "."]}
+    df = parse_docs([doc], {"NDEX:TFM": {}}).set_index(["category", "side"])
+    assert df.loc[("ifu", "long"), "total"] == 371429672 and df.loc[("ifu", "long"), "persons"] == 533
+    assert df.loc[("ifu", "short"), "persons"] == 533            # persons is per category, copied to both sides
+    assert df.loc[("ifu", "short"), "change"] == 9716808 and df.loc[("ifu", "long"), "pct_oi"] == 19
+    assert pd.isna(df.loc[("oth", "long"), "persons"])           # "." = withheld
+    assert parse_docs([{**doc, "wp_vpcode": "XXX"}], {"NDEX:TFM": {}}).empty
+
+
+def test_cot_export(api, store):
+    from gasdash.export import build_cot
+    main(["--store", store.url, "backfill", "esma_cot", "--start", "2022-06-01"])
+    main(["--store", store.url, "update", "esma_cot"])
+    cot = store.read(REG["esma_cot"])
+    assert cot.groupby(["refDate", "product", "reportType", "category", "side"]).size().max() == 1
+    out = build_cot(store, REG)
+    idx, files = out["index"], out["products"]
+    ttf = files["cot_NDEX_TFM"]
+    comb, futr = ttf["reports"]["COMB"], ttf["reports"]["FUTR"]
+    assert pd.Timestamp(futr["t"][0], unit="ms").date().isoformat() >= "2026-09-04"
+    assert len(comb["t"]) > len(futr["t"])
+    assert "ope" not in ttf["product"]["categories"]                 # all-zero category dropped
+    i = -1
+    f = comb["series"]["ifu"]
+    assert abs(f["net"][i] - (f["long"][i] - f["short"][i])) < 1e-6
+    assert 100 < f["long"][i] < 500                                 # TWh, not MWh
+    assert abs(comb["oi"][i] - sum(comb["series"][c]["long"][i] for c in ttf["product"]["categories"])) < 1e-2
+    eex = files["cot_XPSF_G3BM"]["reports"]["COMB"]                 # EEX weeks reported in lots are left out
+    assert pd.Timestamp(eex["t"][0], unit="ms").year >= 2023
+    assert any("LOTS" in n and "TTF (EEX)" in n for n in idx["notes"])
+    assert idx["snapshot"][0]["oi"] >= idx["snapshot"][-1]["oi"]
+    assert {"ifu_net", "ifu_chg", "com_net"} <= set(idx["snapshot"][0])

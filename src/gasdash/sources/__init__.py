@@ -27,6 +27,9 @@ def get_client(source: str):
     if source == "ecmwf":
         from .ecmwf import EcmwfClient
         return EcmwfClient()
+    if source == "esma":
+        from .esma import EsmaClient
+        return EsmaClient()
     raise ValueError(f"No client implemented for source '{source}'")
 
 
@@ -43,6 +46,7 @@ ATTRIBUTIONS = {
     "nationalgas": "Source: National Gas Transmission, Data Portal",
     "openmeteo": "Weather data by Open-Meteo.com (CC BY 4.0)",
     "ecmwf": "ECMWF HRES/ENS forecasts and ERA5 (CC BY 4.0), via Open-Meteo.com",
+    "esma": "Source: ESMA, MiFID II weekly position reports (Commitment of Traders), CODER register",
 }
 
 SOURCE_LINKS = {
@@ -51,6 +55,7 @@ SOURCE_LINKS = {
     "nationalgas": "https://data.nationalgas.com/",
     "openmeteo": "https://open-meteo.com/",
     "ecmwf": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+    "esma": "https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_coder58",
 }
 
 

@@ -28,6 +28,7 @@ with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
     main(["--store", store, "backfill", "agsi_storage", "alsi_lng", "weather_temp", "weather_country", "--start", start])
     main(["--store", store, "backfill", "entsog_flows", "gb_nts", "--start",
           (datetime.now(timezone.utc) - timedelta(days=420)).date().isoformat()])
+    main(["--store", store, "backfill", "esma_cot", "--start", "2018-01-01"])
     main(["--store", store, "update"])
     main(["--store", store, "export"])
 print("demo data in", store)

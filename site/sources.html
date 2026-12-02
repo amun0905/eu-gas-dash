@@ -55,6 +55,9 @@
             <tr><td class="l"><a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" target="_blank" rel="noopener">ECMWF open data</a></td>
               <td class="wrap">HRES (high-resolution) and ENS (51-member ensemble) temperature forecasts, and ERA5 reanalysis for past days and the normals (Weather tab).</td>
               <td class="wrap">CC BY 4.0. Fetched via Open-Meteo.</td></tr>
+            <tr><td class="l"><a href="https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_coder58" target="_blank" rel="noopener">ESMA CODER register</a></td>
+              <td class="wrap">Weekly Commitment of Traders reports for gas futures on ICE Endex and EEX: positions by MiFID II category, futures + options and futures only (CoT tab).</td>
+              <td class="wrap">Public data published by ESMA. Positions converted from MWh to TWh; weeks reported in lots are left out.</td></tr>
             <tr><td class="l"><a href="https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php" target="_blank" rel="noopener">GHS-POP (EU JRC)</a></td>
               <td class="wrap">Where people live, on a ~1 km grid (2025 estimate), used to weight the Weather tab's country temperatures.</td>
               <td class="wrap">CC BY 4.0, © European Union. Schiavina et al. (2023), GHS-POP R2023A.</td></tr>
@@ -109,7 +112,7 @@
 <script>
 (() => {
   const { num, table, fmtDT, esc } = GD;
-  const SRC = { gie: "GIE", entsog: "ENTSOG", nationalgas: "National Gas", openmeteo: "Open-Meteo", ecmwf: "ECMWF via Open-Meteo" };
+  const SRC = { gie: "GIE", entsog: "ENTSOG", nationalgas: "National Gas", openmeteo: "Open-Meteo", ecmwf: "ECMWF via Open-Meteo", esma: "ESMA" };
   GD.boot("sources.html", "sources", (data) => {
     const status = (r) => !r.configured ? '<span class="pill off">not configured</span>' : r.stale ? '<span class="pill stale">late</span>' : '<span class="pill ok">up to date</span>';
     const d = (v) => v ? fmtDT.format(new Date(v)) : "–";

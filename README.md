@@ -26,6 +26,7 @@ files that a static website (GitHub Pages) reads.
 | Flows | Norway landings (incl. Langeled into GB), Russian routes (TurkStream), other pipeline imports, flows to Ukraine, key interconnectors, GB NTS supply & demand | ENTSOG, National Gas |
 | Events | Active and planned unavailability messages, capacity-offline timeline | ENTSOG UMMs, GIE IIP |
 | Auctions | Capacity auctions that cleared with a premium | ENTSOG CMP data |
+| CoT | Weekly Commitment of Traders for TTF, THE, PEG, PSV, ZTP, PVB and CEGH futures (ICE Endex and EEX): net position by category, long vs short, commercial hedging vs other, open interest, position holders, futures + options vs futures only, all contracts side by side | ESMA |
 | Weather | Map of country temperatures vs normal or vs the previous ECMWF run (by day or week, ~15 days ahead), outlook table, per-country chart with the ensemble range | ECMWF HRES/ENS + ERA5 via Open-Meteo |
 | Sources | Every source, its terms, and how fresh each dataset is | all |
 
@@ -49,6 +50,7 @@ Prices are deliberately left out (no free official API for TTF/THE).
 | `entsog_umm` | ENTSOG | TSO urgent market messages | event-driven |
 | `entsog_cmp_auctions` | ENTSOG | CMP auction premiums | sparse |
 | `gb_nts` | National Gas | GB NTS supply by source, demand, storage stock | daily, D+1 |
+| `esma_cot` | ESMA CODER register | weekly positions by MiFID II category for the gas futures listed in `datasets.yaml`, 2018→ | weekly, Friday positions published Tue/Wed |
 | `weather_temp` | Open-Meteo | daily mean temperature, 8 cities (→ HDD) | daily + 9-day forecast |
 | `weather_country` | ECMWF via Open-Meteo | population-weighted country temperature: ERA5 history 2016→, HRES + 51-member ENS forecast | every update, ~15 days ahead |
 | `weather_runs` | ECMWF via Open-Meteo | the same country forecasts kept for every model run (never overwritten), for "vs previous run" | every update; compares 00z/12z runs |
@@ -64,6 +66,20 @@ on a rate limit, run it again and it carries on where it left off.
 Stored weather rows are tagged with the version of the points that built them (`points_id`). After changing
 `weather_points.yaml`, run the same backfill: months built with the old points are rebuilt automatically,
 and until then the site ignores them rather than mixing old and new weights.
+
+## Commitment of Traders (ESMA)
+
+Trading venues report their weekly position breakdown to ESMA under MiFID II Art. 58, and ESMA publishes it in
+the [CODER register](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_coder58).
+The search page has a captcha, but the Solr index behind it answers plain queries, which is what `esma_cot` uses.
+Each contract has up to two reports a week: **COMB** (futures and options combined, back to 2018) and **FUTR**
+(futures only, published since 4 September 2026 for venues that also list options).
+
+Contracts are listed in `config/datasets.yaml` as `MIC:product code` (e.g. `NDEX:TFM` = ICE Endex TTF). To add
+one, look up its venue MIC and product code in the register (`tv_mic`, `wp_vpcode`). Positions are converted to
+TWh on the site. EEX reported some early weeks in lots, which can't be converted to energy, so those weeks are left
+out and the page says so. ICE Endex's older reports are labelled `OTHER` but are MWh (`other_is_mwh: true`).
+First run: *Actions → backfill* with datasets `esma_cot` (a couple of minutes).
 
 ## Choosing ENTSOG points
 
@@ -125,5 +141,6 @@ gasdash update && gasdash export   # into ./data
 - ENTSOG Transparency Platform, National Gas Data Portal: public transparency data.
 - Open-Meteo: CC BY 4.0, free for non-commercial use.
 - ECMWF open data (HRES, ENS, ERA5): CC BY 4.0, credited on the Weather tab.
+- ESMA registers: public data published by ESMA, credited on the CoT tab.
 
 Check each source's terms before any commercial use.

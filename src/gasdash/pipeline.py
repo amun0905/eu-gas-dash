@@ -59,7 +59,7 @@ def update(spec: DatasetSpec, store: Store, client=None, now: datetime | None = 
         return {"incoming": 0, "inserted": 0, "updated_or_same": 0, "skipped": True}
     latest = store.latest_time(spec)
     if latest is None:
-        start = max(now - timedelta(days=BOOTSTRAP_DAYS),
+        start = max(now - timedelta(days=spec.options.get("bootstrap_days", BOOTSTRAP_DAYS)),
                     datetime.combine(spec.start, datetime.min.time(), tzinfo=timezone.utc))
         log.info("%s: empty store, bootstrapping from %s", spec.name, start)
     else:

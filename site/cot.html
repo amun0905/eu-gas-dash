@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>European Gas · Commitment of Traders</title>
+<link rel="icon" href="data:,">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="common.js"></script>
+<link rel="stylesheet" href="style.css">
+<style>
+  #t-hubs tbody tr { cursor: pointer; }
+  #t-hubs tbody tr[aria-selected="true"] td { background: var(--grid); font-weight: 600; }
+  .card-head select { font-size: 12px; padding: 2px 6px; margin-left: auto; }
+  .card-head select + .tools { margin-left: 8px; }
+</style>
+</head>
+<body>
+<div class="banner" id="banner" role="alert"></div>
+<header>
+  <select id="product" aria-label="Contract"></select>
+  <div class="seg" role="group" aria-label="Report" id="report">
+    <button data-v="COMB" aria-pressed="true" title="Futures and options combined">Futures + options</button><button data-v="FUTR" title="Futures only (published since September 2026)">Futures only</button>
+  </div>
+  <span class="meta" id="meta">Loading…</span>
+  <span class="spacer"></span>
+  <div class="seg" role="group" aria-label="Time range" id="range">
+    <button data-v="1">1y</button><button data-v="3" aria-pressed="true">3y</button><button data-v="5">5y</button><button data-v="99">All</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis" aria-label="Latest week"></section>
+  <section class="grid">
+    <article class="card span-7" id="card-net">
+      <div class="card-head"><h2>Net position by category</h2><span class="unit"><span data-u="S">TWh</span> · long minus short</span>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart" id="c-net"></div><div class="table-wrap"></div>
+      <p class="note">Above zero = the category holds more long than short. Each week is the position at the Friday close.</p>
+    </article>
+    <article class="card span-5">
+      <div class="card-head"><h2>Latest week</h2><span class="unit" id="latest-week"></span></div>
+      <div class="table-wrap always" id="t-latest"></div>
+      <p class="note">Change = net change since the previous report. % OI = share of open interest held long / short. Holders = people holding a position in the category (withheld by the venue when there are too few).</p>
+    </article>
+
+    <article class="card span-6" id="card-ls">
+      <div class="card-head"><h2>Long and short</h2><span class="unit"><span data-u="S">TWh</span></span>
+        <select id="ls-cat" aria-label="Category"></select>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart" id="c-ls"></div><div class="table-wrap"></div>
+      <p class="note">Long positions above zero, short positions below; the line is the net.</p>
+    </article>
+    <article class="card span-6" id="card-hedge">
+      <div class="card-head"><h2>Commercial undertakings: hedging vs other</h2><span class="unit"><span data-u="S">TWh</span></span>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart" id="c-hedge"></div><div class="table-wrap"></div>
+      <p class="note">Risk-reducing = positions the firm declares as hedging its commercial activity (utilities, producers, shippers). "Other" commercial positions are closer to trading.</p>
+    </article>
+
+    <article class="card span-6" id="card-oi">
+      <div class="card-head"><h2>Open interest</h2><span class="unit"><span data-u="S">TWh</span> · total long positions</span>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart short" id="c-oi"></div><div class="table-wrap"></div>
+    </article>
+    <article class="card span-6" id="card-persons">
+      <div class="card-head"><h2>Position holders</h2><span class="unit">number of persons</span>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart short" id="c-persons"></div><div class="table-wrap"></div>
+    </article>
+
+    <article class="card span-12" id="card-opt">
+      <div class="card-head"><h2>With and without options</h2><span class="unit"><span data-u="S">TWh</span> · net position</span>
+        <span class="tools"><button data-toggle-table>Table</button></span></div>
+      <div class="chart" id="c-opt"></div><div class="table-wrap"></div>
+      <p class="note">Solid = futures + options, dashed = futures only. The gap is the net position held through options. The futures-only report only exists from 4 September 2026.</p>
+    </article>
+
+    <article class="card span-12">
+      <div class="card-head"><h2>All gas contracts, latest week</h2><span class="unit"><span data-u="S">TWh</span> · net, futures + options · click a row to open it</span></div>
+      <div class="table-wrap always" id="t-hubs"></div>
+    </article>
+    <article class="card span-12">
+      <div class="card-head"><h2>About this data</h2></div>
+      <div id="notes" class="note" style="font-size:12.5px;color:var(--text-secondary)"></div>
+    </article>
+  </section>
+</main>
+<footer id="footer"></footer>
+
+<script>
+(() => {
+  const { css, slot, num, signed, esc, base, line, chart, table, fillTable, fmtDayY, c, uS, dp, seg } = GD;
+  const COLOR = { ifu: 0, ifi: 1, com: 2, oth: 3, ope: 4 };
+  const SHORT = { ifu: "Funds", ifi: "Inv. firms & banks", com: "Commercials", oth: "Other financials", ope: "ETS operators" };
+  const col = (k) => slot(COLOR[k] ?? 5);
+  let IDX = null, P = null, RPT = "COMB", YEARS = 3, LS_CAT = "ifu";
+  const cache = {};
+  let GEN = null;
+  function empty(id, msg) {
+    const el = document.getElementById(id), inst = echarts.getInstanceByDom(el);
+    if (inst) inst.dispose();
+    el.innerHTML = `<p class="empty">${msg}</p>`;
+  }
+  function plot(id) {
+    const el = document.getElementById(id);
+    if (el.querySelector(".empty")) el.innerHTML = "";
+    return chart(id);
+  }
+  const prodSel = document.getElementById("product"), lsSel = document.getElementById("ls-cat");
+
+  const getRpt = seg("report", (v) => { RPT = v; draw(); });
+  seg("range", (v) => { YEARS = +v; draw(); });
+  prodSel.addEventListener("change", () => openProduct(prodSel.value));
+  lsSel.addEventListener("change", () => { LS_CAT = lsSel.value; longShort(); });
+
+  const label = (m) => `${m.hub} · ${m.venue}`;
+  const cv = (v) => c(v);                                   // TWh -> bcm when the volume toggle is on
+  const d1 = () => dp(1);
+
+  function rep() { return P.reports[RPT] || P.reports.COMB; }
+  function windowIdx(t) {
+    if (YEARS >= 99 || !t.length) return 0;
+    const from = t[t.length - 1] - YEARS * 365.25 * 864e5;
+    const i = t.findIndex((x) => x >= from);
+    return i < 0 ? 0 : i;
+  }
+  const cut = (arr, i0) => arr.slice(i0);
+  const pts = (t, a) => t.map((x, i) => [x, a[i] == null ? null : cv(a[i])]);
+
+  function weekTooltip(unitFn, d = 1, raw = false) {
+    return (ps) => {
+      if (!ps.length) return "";
+      const rows = ps.filter((p) => p.value && p.value[1] != null)
+        .map((p) => `<div style="display:flex;gap:10px;justify-content:space-between"><span>${p.marker}${esc(p.seriesName)}</span><b>${raw ? num(p.value[1], 0) : signed(p.value[1], d)}</b></div>`).join("");
+      return `<div style="min-width:200px"><div style="margin-bottom:4px;color:${css("--text-secondary")}">Week to ${fmtDayY.format(ps[0].axisValue)}</div>${rows}<div style="color:${css("--text-muted")};margin-top:4px">${unitFn()}</div></div>`;
+    };
+  }
+  const fmtMY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "short", year: "2-digit" });
+  function timeOpts(legend = true, short = false) {
+    const o = base({ legend });
+    o.xAxis.axisLabel.formatter = (v) => (short ? GD.fmtDay : fmtMY).format(v);
+    return o;
+  }
+  const zeroLine = { silent: true, symbol: "none", lineStyle: { color: css("--ref"), width: 1, type: "solid" }, label: { show: false }, data: [{ yAxis: 0 }] };
+
+  function seriesTableW(t, named, d) {
+    const cols = [{ label: "Week to", key: "t", fmt: (v) => fmtDayY.format(v) }, ...named.map((s, i) => ({ label: s.name, key: "c" + i, fmt: (v) => num(v, d) }))];
+    const rows = t.map((x, j) => Object.fromEntries([["t", x], ...named.map((s, i) => ["c" + i, s.data[j] == null ? null : s.conv === false ? s.data[j] : cv(s.data[j])])])).reverse();
+    return table(cols, rows.filter((r) => named.some((_, i) => r["c" + i] != null)));
+  }
+
+  // ---------------------------------------------------------------- KPIs
+  function kpis() {
+    const r = rep(), n = r.t.length - 1, S = r.series;
+    const k = (lbl, value, unit, sub) => `<div class="kpi"><div class="label">${lbl}</div><div class="value">${value}<small>${unit}</small></div><div class="sub">${sub}</div></div>`;
+    const chg = (cat) => { const a = S[cat]?.net; return a && n > 0 && a[n] != null && a[n - 1] != null ? `${signed(cv(a[n] - a[n - 1]), d1())} on the week` : "&nbsp;"; };
+    const netK = (cat) => S[cat] ? k(`${IDX.categories[cat]} net`, signed(cv(S[cat].net[n]), d1()), uS(), chg(cat)) : "";
+    let hedge = "–";
+    if (S.com) { const rr = (S.com.long_rr[n] || 0) + (S.com.short_rr[n] || 0), all = (S.com.long[n] || 0) + (S.com.short[n] || 0); if (all) hedge = num(100 * rr / all, 0); }
+    const oiChg = n > 0 && r.oi[n - 1] ? `${signed(100 * (r.oi[n] / r.oi[n - 1] - 1), 1)}% on the week` : "&nbsp;";
+    document.getElementById("kpis").innerHTML = [
+      k("Open interest", num(cv(r.oi[n]), d1()), uS(), oiChg),
+      netK("ifu"), netK("ifi"), netK("com"),
+      k("Commercial hedging share", hedge, "%", "risk-reducing share of commercial longs + shorts"),
+      S.ifu ? k("Investment funds holding positions", num(S.ifu.persons[n], 0), "", S.ifu.persons[n - 1] != null ? `${signed(S.ifu.persons[n] - S.ifu.persons[n - 1], 0)} on the week` : "&nbsp;") : "",
+    ].join("");
+  }
+
+  // ---------------------------------------------------------------- charts
+  function net() {
+    const r = rep(), i0 = windowIdx(r.t), t = cut(r.t, i0);
+    const cats = P.product.categories;
+    const o = timeOpts(true, t.length < 30);
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = weekTooltip(uS, d1());
+    o.series = cats.map((k, j) => line(IDX.categories[k], pts(t, cut(r.series[k].net, i0)), col(k), j === 0 ? { markLine: zeroLine } : {}));
+    chart("c-net").setOption(o, true);
+    fillTable("#card-net", seriesTableW(t, cats.map((k) => ({ name: IDX.categories[k], data: cut(r.series[k].net, i0) })), d1()));
+  }
+
+  function latest() {
+    const r = rep(), n = r.t.length - 1;
+    document.getElementById("latest-week").textContent = `week to ${fmtDayY.format(r.t[n])} · ${uS()}`;
+    const rows = P.product.categories.map((k) => {
+      const s = r.series[k];
+      return { cat: SHORT[k] || IDX.categories[k], long: s.long[n], short: s.short[n], net: s.net[n],
+               chg: n > 0 && s.net[n] != null && s.net[n - 1] != null ? s.net[n] - s.net[n - 1] : null,
+               pct: `${num(s.pct_long[n], 0)} / ${num(s.pct_short[n], 0)}`, persons: s.persons[n] };
+    });
+    const f = (v) => num(cv(v), d1()), sf = (v) => signed(cv(v), d1());
+    document.getElementById("t-latest").innerHTML = table([
+      { label: "Category", key: "cat", cls: "l" }, { label: "Long", key: "long", fmt: f }, { label: "Short", key: "short", fmt: f },
+      { label: "Net", key: "net", fmt: sf }, { label: "Change", key: "chg", fmt: sf }, { label: "% OI L/S", key: "pct" },
+      { label: "Holders", key: "persons", fmt: (v) => num(v, 0) }], rows);
+  }
+
+  function longShort() {
+    const r = rep(), s = r.series[LS_CAT]; if (!s) return;
+    const i0 = windowIdx(r.t), t = cut(r.t, i0);
+    const neg = (a) => a.map((v) => (v == null ? null : -v));
+    const o = timeOpts(true, t.length < 30);
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = weekTooltip(uS, d1());
+    const bar = (name, data, color) => ({ name, type: "bar", stack: "ls", data, barCategoryGap: "10%", itemStyle: { color }, emphasis: { focus: "series" } });
+    o.series = [bar("Long", pts(t, cut(s.long, i0)), css("--s1")), bar("Short", pts(t, neg(cut(s.short, i0))), css("--s2")),
+                line("Net", pts(t, cut(s.net, i0)), css("--text-primary"), { z: 5 })];
+    chart("c-ls").setOption(o, true);
+    fillTable("#card-ls", seriesTableW(t, [{ name: "Long", data: cut(s.long, i0) }, { name: "Short", data: cut(s.short, i0) }, { name: "Net", data: cut(s.net, i0) }], d1()));
+  }
+
+  function hedge() {
+    const r = rep(), s = r.series.com;
+    if (!s) { empty("c-hedge", "No commercial positions reported for this contract."); return; }
+    const i0 = windowIdx(r.t), t = cut(r.t, i0), neg = (a) => a.map((v) => (v == null ? null : -v));
+    const o = timeOpts(true, t.length < 30);
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = weekTooltip(uS, d1());
+    const ar = (name, data, color, stack) => ({ name, type: "line", stack, data, showSymbol: false, lineStyle: { width: 0 }, areaStyle: { color, opacity: 0.85 }, itemStyle: { color }, emphasis: { focus: "series" } });
+    o.series = [ar("Long, risk-reducing", pts(t, cut(s.long_rr, i0)), css("--s3"), "l"), ar("Long, other", pts(t, cut(s.long_other, i0)), css("--s4"), "l"),
+                ar("Short, risk-reducing", pts(t, neg(cut(s.short_rr, i0))), css("--s7"), "s"), ar("Short, other", pts(t, neg(cut(s.short_other, i0))), css("--s5"), "s")];
+    plot("c-hedge").setOption(o, true);
+    fillTable("#card-hedge", seriesTableW(t, [{ name: "Long RR", data: cut(s.long_rr, i0) }, { name: "Long other", data: cut(s.long_other, i0) },
+      { name: "Short RR", data: cut(s.short_rr, i0) }, { name: "Short other", data: cut(s.short_other, i0) }], d1()));
+  }
+
+  function oi() {
+    const r = rep(), i0 = windowIdx(r.t), t = cut(r.t, i0);
+    const o = timeOpts(false, t.length < 30);
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = (ps) => ps.length ? `Week to ${fmtDayY.format(ps[0].axisValue)}<br><b>${num(ps[0].value[1], d1())}</b> ${uS()}` : "";
+    o.series = [{ ...line("Open interest", pts(t, cut(r.oi, i0)), css("--s1")), areaStyle: { color: css("--s1"), opacity: 0.12 } }];
+    chart("c-oi").setOption(o, true);
+    fillTable("#card-oi", seriesTableW(t, [{ name: "Open interest", data: cut(r.oi, i0) }], d1()));
+  }
+
+  function persons() {
+    const r = rep(), i0 = windowIdx(r.t), t = cut(r.t, i0), cats = P.product.categories.filter((k) => r.series[k].persons.some((v) => v != null));
+    const o = timeOpts(true, t.length < 30);
+    o.tooltip.formatter = weekTooltip(() => "persons", 0, true);
+    o.series = cats.map((k) => line(IDX.categories[k], t.map((x, i) => [x, cut(r.series[k].persons, i0)[i]]), col(k)));
+    chart("c-persons").setOption(o, true);
+    fillTable("#card-persons", seriesTableW(t, cats.map((k) => ({ name: IDX.categories[k], data: cut(r.series[k].persons, i0), conv: false })), 0));
+  }
+
+  function withOptions() {
+    const comb = P.reports.COMB, futr = P.reports.FUTR;
+    if (!comb || !futr) { empty("c-opt", "This contract has no futures-only report (it either lists no options or the venue has not published one yet)."); return; }
+    const t0 = futr.t[0], i0 = comb.t.findIndex((x) => x >= t0), t = comb.t.slice(i0);
+    const fAt = new Map(futr.t.map((x, i) => [x, i]));
+    const cats = P.product.categories;
+    const o = timeOpts(true, t.length < 30);
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = weekTooltip(uS, d1());
+    o.series = cats.flatMap((k) => [
+      line(`${IDX.categories[k]}`, pts(t, comb.series[k].net.slice(i0)), col(k), { showSymbol: true, symbolSize: 5 }),
+      line(`${IDX.categories[k]} (futures only)`, pts(t, t.map((x) => { const j = fAt.get(x); return j == null ? null : futr.series[k].net[j]; })), col(k),
+           { showSymbol: true, symbolSize: 5, lineStyle: { width: 2, color: col(k), type: "dashed" } }),
+    ]);
+    o.legend.data = cats.map((k) => IDX.categories[k]);
+    plot("c-opt").setOption(o, true);
+    fillTable("#card-opt", seriesTableW(t, cats.flatMap((k) => [
+      { name: `${IDX.categories[k]} F+O`, data: comb.series[k].net.slice(i0) },
+      { name: `${IDX.categories[k]} F`, data: t.map((x) => { const j = fAt.get(x); return j == null ? null : futr.series[k].net[j]; }) }]), d1()));
+  }
+
+  function hubs() {
+    const rows = IDX.snapshot;
+    const f = (v) => signed(cv(v), d1());
+    const el = document.getElementById("t-hubs");
+    el.innerHTML = table([
+      { label: "Contract", key: "id", cls: "l", html: (r) => `<b>${esc(r.hub)}</b> · ${esc(r.venue)}` },
+      { label: "Week to", key: "week", fmt: (v) => fmtDayY.format(new Date(v)) },
+      { label: "Open interest", key: "oi", fmt: (v) => num(cv(v), d1()) },
+      { label: "Funds net", key: "ifu_net", fmt: f }, { label: "Δ", key: "ifu_chg", fmt: f },
+      { label: "Inv. firms & banks net", key: "ifi_net", fmt: f }, { label: "Δ", key: "ifi_chg", fmt: f },
+      { label: "Commercials net", key: "com_net", fmt: f }, { label: "Δ", key: "com_chg", fmt: f },
+    ], rows);
+    el.querySelectorAll("tbody tr").forEach((tr, i) => {
+      tr.setAttribute("aria-selected", String(rows[i].id === P?.product.id));
+      tr.addEventListener("click", () => { prodSel.value = rows[i].id; openProduct(rows[i].id); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    });
+  }
+
+  function draw() {
+    if (!P) return;
+    const futrBtn = document.querySelector('#report [data-v="FUTR"]');
+    futrBtn.disabled = !P.reports.FUTR; futrBtn.style.opacity = P.reports.FUTR ? "" : "0.45";
+    if (!P.reports[RPT]) { RPT = "COMB"; document.querySelectorAll("#report button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === "COMB"))); }
+    const m = P.product;
+    document.getElementById("meta").textContent = `${m.contract} · ${IDX.reports[RPT]} · weekly from ${fmtDayY.format(new Date(m.first))}`;
+    kpis(); net(); latest(); longShort(); hedge(); oi(); persons(); withOptions(); hubs();
+  }
+
+  async function openProduct(id) {
+    const meta = IDX.products.find((p) => p.id === id) || IDX.products[0];
+    if (!meta) return;
+    try {
+      P = cache[meta.id] || (cache[meta.id] = await GD.load(meta.file));
+      lsSel.innerHTML = P.product.categories.map((k) => `<option value="${k}">${esc(IDX.categories[k])}</option>`).join("");
+      if (!P.product.categories.includes(LS_CAT)) LS_CAT = P.product.categories[0];
+      lsSel.value = LS_CAT;
+      try { localStorage.setItem("gasdash-cot", meta.id); } catch (e) { /* ignore */ }
+      draw();
+    } catch (err) { console.error(err); GD.banner(`Could not load ${meta.file} (${err.message}).`); }
+  }
+
+  GD.boot("cot.html", "cot", (data) => {
+    IDX = data;
+    document.getElementById("notes").innerHTML = (data.notes || []).map((n) => `<p>${esc(n)}</p>`).join("");
+    if (!data.products.length) { GD.banner("No Commitment of Traders data yet: run the esma_cot backfill."); return; }
+    const cur = prodSel.value || (() => { try { return localStorage.getItem("gasdash-cot"); } catch (e) { return null; } })() || "NDEX:TFM";
+    prodSel.innerHTML = data.products.map((p) => `<option value="${esc(p.id)}">${esc(label(p))}</option>`).join("");
+    prodSel.value = data.products.some((p) => p.id === cur) ? cur : data.products[0].id;
+    if (GEN !== data.generated_at) { for (const k in cache) delete cache[k]; GEN = data.generated_at; }   // new export: reload product files
+    openProduct(prodSel.value);
+  });
+})();
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "4b0b6f02732541bab278f3424e3b0bf9"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

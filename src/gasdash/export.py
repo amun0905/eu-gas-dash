@@ -700,6 +700,124 @@ def export_storage_sites(store: Store, registry, now=None):
     return data
 
 
+# ---------------------------------------------------------------- Commitment of Traders (ESMA)
+
+COT_CATEGORIES = {
+    "ifu": "Investment funds",
+    "ifi": "Investment firms & banks",
+    "com": "Commercial undertakings",
+    "oth": "Other financials",
+    "ope": "ETS operators",
+}
+COT_REPORTS = {"COMB": "Futures + options", "FUTR": "Futures only"}
+
+
+def _cot_mwh_factor(unit, product_cfg: dict):
+    """Multiplier from the reported unit to MWh, or None when it can't be converted (lots)."""
+    u = (unit or "").strip().upper()
+    if u in ("MWHO", "MWH"):
+        return 1.0
+    if u == "OTHER" and product_cfg.get("other_is_mwh"):
+        return 1.0
+    return None
+
+
+def build_cot(store: Store, registry: dict[str, DatasetSpec], now=None) -> dict:
+    """Index (product list, latest snapshot across hubs) and one file per product with weekly series in TWh."""
+    spec = registry.get("esma_cot")
+    out_index = {"sources": _sources("esma"), "categories": COT_CATEGORIES, "reports": COT_REPORTS,
+                 "products": [], "snapshot": [], "notes": []}
+    if spec is None:
+        return {"index": out_index, "products": {}}
+    df = store.read(spec)
+    if df.empty:
+        return {"index": out_index, "products": {}}
+    df = df[df["status"].fillna("") != "CANC"]
+    cfgs: dict = spec.options["products"]
+    files, skipped = {}, {}
+    for pid, cfg in cfgs.items():
+        d = df[df["product"] == pid].copy()
+        if d.empty:
+            continue
+        d["f"] = [_cot_mwh_factor(u, cfg) for u in d["unit"]]
+        bad = d[d["f"].isna()]
+        if not bad.empty:
+            weeks = bad["refDate"].drop_duplicates().sort_values()
+            skipped[pid] = (weeks.iloc[0], weeks.iloc[-1], len(weeks), sorted(set(bad["unit"].dropna())))
+        d = d[d["f"].notna()]
+        if d.empty:
+            continue
+        for col in ("risk_reducing", "other", "total", "change"):
+            d[col] = d[col].astype(float) * d["f"] / 1e6          # MWh -> TWh
+        cats = [c for c in COT_CATEGORIES if (d.loc[d["category"] == c, "total"].abs().fillna(0) > 0).any()]
+        reports = {}
+        for rpt in COT_REPORTS:
+            r = d[d["reportType"] == rpt]
+            if r.empty:
+                continue
+            weeks = pd.DatetimeIndex(sorted(r["refDate"].unique()))
+            series = {}
+            for c in cats:
+                rc = r[r["category"] == c]
+                piv = {side: rc[rc["side"] == side].set_index("refDate").reindex(weeks) for side in ("long", "short")}
+                lo, sh = piv["long"], piv["short"]
+                series[c] = {
+                    "long": _arr(lo["total"], 3), "short": _arr(sh["total"], 3),
+                    "net": _arr(lo["total"] - sh["total"], 3),
+                    "long_rr": _arr(lo["risk_reducing"], 3), "long_other": _arr(lo["other"], 3),
+                    "short_rr": _arr(sh["risk_reducing"], 3), "short_other": _arr(sh["other"], 3),
+                    "pct_long": _arr(lo["pct_oi"], 1), "pct_short": _arr(sh["pct_oi"], 1),
+                    "persons": _arr(lo["persons"], 0),
+                }
+            longs = r[r["side"] == "long"].groupby("refDate")["total"].sum(min_count=1).reindex(weeks)
+            reports[rpt] = {"t": _ms(weeks), "oi": _arr(longs, 3), "series": series}
+        if not reports:
+            continue
+        last = d.sort_values("published").iloc[-1]
+        meta = {"id": pid, "file": "cot_" + pid.replace(":", "_"), "hub": cfg.get("hub"), "venue": cfg.get("venue"),
+                "contract": last["contract"], "mic": last["venue"], "categories": cats,
+                "reports": list(reports), "first": d["refDate"].min().date().isoformat(),
+                "last": d["refDate"].max().date().isoformat()}
+        files[meta["file"]] = {"sources": _sources("esma"), "product": meta, "categories": COT_CATEGORIES,
+                               "reports": reports}
+        out_index["products"].append(meta)
+        comb = reports.get("COMB")
+        if comb and len(comb["t"]) >= 1:
+            i = len(comb["t"]) - 1
+            row = {"id": pid, "hub": meta["hub"], "venue": meta["venue"], "week": meta["last"], "oi": comb["oi"][i]}
+            for c in cats:
+                net = comb["series"][c]["net"]
+                row[f"{c}_net"] = net[i]
+                row[f"{c}_chg"] = _r(net[i] - net[i - 1], 3) if i > 0 and net[i] is not None and net[i - 1] is not None else None
+            out_index["snapshot"].append(row)
+    out_index["snapshot"].sort(key=lambda r: -(r["oi"] or 0))
+    order = {c: i for i, c in enumerate(dict.fromkeys(cfg.get("hub") for cfg in cfgs.values()))}
+    out_index["products"].sort(key=lambda m: (order.get(m["hub"], 99), -(next(
+        (r["oi"] or 0 for r in out_index["snapshot"] if r["id"] == m["id"]), 0))))
+    out_index["notes"] = [
+        "Aggregate positions that trading venues report to ESMA each week under MiFID II Art. 58, by ITS 4 category. "
+        "Positions are as of the Friday close and are published the following Tuesday or Wednesday.",
+        "Futures + options (COMB) counts options alongside futures; futures only (FUTR) leaves options out and "
+        "has only been published since 4 September 2026.",
+        "Risk-reducing = positions the holder declares as hedging commercial activity (only reported for "
+        "non-financial firms).",
+    ]
+    for pid, (a, b, n, units) in skipped.items():
+        cfg = cfgs[pid]
+        out_index["notes"].append(
+            f"{cfg.get('hub')} ({cfg.get('venue')}): {n} weeks between {a.date():%d %b %Y} and {b.date():%d %b %Y} "
+            f"were reported in {', '.join(units)}, which can't be converted to energy, so they are left out.")
+    return {"index": out_index, "products": files}
+
+
+def export_cot(store: Store, registry, now=None):
+    data = build_cot(store, registry, now)
+    _write(store, "cot", data["index"])
+    for name, obj in data["products"].items():
+        _write(store, name, obj)
+    return data
+
+
 # ---------------------------------------------------------------- sources & freshness
 
 def build_sources(store: Store, registry: dict[str, DatasetSpec], now: datetime | None = None) -> dict:
@@ -715,7 +833,7 @@ def build_sources(store: Store, registry: dict[str, DatasetSpec], now: datetime 
                      "updated_at": m.get("updated_at"), "stale": f.get("stale"),
                      "max_staleness_hours": spec.max_staleness_hours,
                      "configured": is_configured(spec.source)})
-    return {"datasets": rows, "sources": _sources("gie", "entsog", "nationalgas", "openmeteo", "ecmwf"),
+    return {"datasets": rows, "sources": _sources("gie", "entsog", "nationalgas", "openmeteo", "ecmwf", "esma"),
             "weather_points": _weather_points(registry)}
 
 
@@ -751,6 +869,7 @@ EXPORTS = {
     "events": _writer("events", build_events),
     "auctions": _writer("auctions", build_auctions),
     "storage_sites": export_storage_sites,
+    "cot": export_cot,
     "sources": _writer("sources", build_sources),
 }
 

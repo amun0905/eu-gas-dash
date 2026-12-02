@@ -15,7 +15,7 @@ import pandas as pd
 import responses
 import yaml
 
-from gasdash.sources import ecmwf, entsog, gie, nationalgas, openmeteo
+from gasdash.sources import ecmwf, entsog, esma, gie, nationalgas, openmeteo
 from gasdash.sources.entsog import find_points_file
 
 TODAY = datetime.now(timezone.utc).date()
@@ -240,12 +240,67 @@ STORAGE_SITES = [
 ]
 
 
+
+# ---------------------------------------------------------------- ESMA CoT register (Solr)
+FUTR_START = date(2026, 9, 4)
+
+
+def _esma_docs(q: str) -> list[dict]:
+    prods = re.findall(r'tv_mic:"(\w+)" AND wp_vpcode:"(\w+)"', q)
+    rng = re.search(r"wp_refdt:\[(\S+) TO (\S+)\}", q)
+    a = date.fromisoformat(rng.group(1)[:10]); b = date.fromisoformat(rng.group(2)[:10])
+    first = date(2018, 2, 2)                                   # a Friday
+    d = max(first, a + timedelta(days=(4 - a.weekday()) % 7))
+    docs, n = [], 0
+    while d < b and d <= TODAY - timedelta(days=5):
+        for mic, code in prods:
+            for rpt in ("COMB", "FUTR"):
+                if rpt == "FUTR" and d < FUTR_START:
+                    continue
+                n += 1
+                k = d.toordinal() / 40 + (0.3 if rpt == "FUTR" else 0)
+                lots = mic == "XPSF" and d < date(2023, 1, 1)      # EEX reported in lots for a while
+                unit = "LOTS" if lots else ("MWHO" if d >= date(2022, 10, 28) else ("OTHER" if mic == "NDEX" else "MWh"))
+                scale = 1e3 if lots else 1e6
+
+                def arr(pos_rr, pos_oth, persons=None):
+                    rr, ot = round(pos_rr * scale), round(pos_oth * scale)
+                    out = [str(rr), str(ot), str(rr + ot), "0", "1000", "1000", "10", "20", "30"]
+                    return out + ([persons] if persons is not None else [])
+                funds_long = 300 + 150 * math.sin(k)
+                funds_short = 200 - 80 * math.sin(k)
+                docs.append({
+                    "id": str(n), "tv_mic": mic, "tv_name": "ICE Endex" if mic == "NDEX" else "EEX",
+                    "wp_refdt": f"{d}T00:00:00Z", "wp_pubdt": f"{d + timedelta(days=4)}T14:00:00Z",
+                    "wp_cednm": f"{code}-Fake gas futures", "wp_vpcode": code, "wp_sts": "AMND", "wp_munit": unit,
+                    "wp_rptype": rpt,
+                    "wp_pos_name": ["Number of positions"] * 3 + ["Changes since last report"] * 3
+                                   + ["Percentage of open interest"] * 3 + ["Number of persons holding a position in each category"],
+                    "wp_ifi_lo": arr(0, 120, "85"), "wp_ifi_sh": arr(0, 450 + 30 * math.cos(k)),
+                    "wp_ifu_lo": arr(0, funds_long, "500"), "wp_ifu_sh": arr(0, funds_short),
+                    "wp_oth_lo": arr(0, 1, "."), "wp_oth_sh": arr(0, 0.5),
+                    "wp_com_lo": arr(900, 400, "280"), "wp_com_sh": arr(950 - 40 * math.sin(k), 300),
+                    "wp_ope_lo": arr(0, 0, "."), "wp_ope_sh": arr(0, 0),
+                })
+        d += timedelta(days=7)
+    return docs
+
+
+def esma_callback(request):
+    q = _q(request)
+    docs = _esma_docs(q["q"])
+    start, rows = int(q.get("start", 0)), int(q.get("rows", 10))
+    return 200, {}, json.dumps({"responseHeader": {"status": 0},
+                                "response": {"numFound": len(docs), "start": start, "docs": docs[start:start + rows]}})
+
+
 def install(rsps: responses.RequestsMock) -> None:
     rsps.add(responses.GET, re.compile(r"https://agsi\.gie\.eu/api/about.*"), json=STORAGE_SITES)
     rsps.add(responses.GET, re.compile(r"https://alsi\.gie\.eu/api/about.*"), json=FACILITIES)
     for platform, url in gie.BASE.items():
         rsps.add_callback(responses.GET, url, callback=gie_callback(platform))
     rsps.add_callback(responses.GET, re.compile(re.escape(entsog.BASE_URL) + r"/.*"), callback=entsog_callback)
+    rsps.add_callback(responses.GET, esma.SOLR_URL, callback=esma_callback)
     rsps.add_callback(responses.POST, nationalgas.JSON_URL, callback=nationalgas_callback)
     rsps.add_callback(responses.GET, openmeteo.ARCHIVE_URL, callback=openmeteo_callback)
     rsps.add_callback(responses.GET, openmeteo.FORECAST_URL, callback=openmeteo_callback)
