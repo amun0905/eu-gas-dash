@@ -42,8 +42,10 @@
     const el = document.querySelector("header");
     el.insertAdjacentHTML("afterbegin", `<h1>European Gas</h1><nav class="tabs" aria-label="Pages">${nav}</nav>`);
     if (!["auctions.html", "sources.html", "weather.html"].includes(active)) {
+      // Label the toggle with the units the page actually shows (CoT is all stocks of energy: TWh / bcm).
+      const [eL, vL] = active === "cot.html" ? ["TWh", "bcm"] : ["GWh", "mcm"];
       el.insertAdjacentHTML("beforeend", `<div class="seg" role="group" aria-label="Units" id="unit-toggle" title="Volumes use ${KWH_PER_M3.eu} kWh/m³ (GB: National Gas published volumes)">
-        <button data-v="energy" aria-pressed="${!VOL}">GWh</button><button data-v="volume" aria-pressed="${VOL}">mcm</button></div>`);
+        <button data-v="energy" aria-pressed="${!VOL}">${eL}</button><button data-v="volume" aria-pressed="${VOL}">${vL}</button></div>`);
       document.getElementById("unit-toggle").addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
         VOL = b.dataset.v === "volume";
