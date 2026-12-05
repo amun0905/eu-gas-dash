@@ -149,10 +149,13 @@
     return `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
   }
 
-  function seriesTable(t, named, d = 1) {
-    // named: [{name, data:[...]}] aligned with t; newest first
-    const cols = [{ label: "Gas day", key: "t", fmt: (v) => fmtDayY.format(v) }, ...named.map((s, i) => ({ label: s.name, key: "c" + i, fmt: (v) => num(v, d) }))];
-    const rows = t.map((x, j) => Object.fromEntries([["t", x], ...named.map((s, i) => ["c" + i, s.data[j]])])).reverse();
+  function seriesTable(t, named, d = 1, opts = {}) {
+    // named: [{name, data:[...]}] aligned with t; newest first.
+    // opts.seasonal: t holds day-of-year placeholders (a leap year, so 29 Feb has a slot): show day + month only, Jan -> Dec.
+    const first = opts.seasonal ? { label: "Date", key: "t", fmt: (v) => fmtDay.format(v) } : { label: "Gas day", key: "t", fmt: (v) => fmtDayY.format(v) };
+    const cols = [first, ...named.map((s, i) => ({ label: s.name, key: "c" + i, fmt: (v) => num(v, d) }))];
+    let rows = t.map((x, j) => Object.fromEntries([["t", x], ...named.map((s, i) => ["c" + i, s.data[j]])]));
+    if (!opts.seasonal) rows = rows.reverse();
     return table(cols, rows.filter((r) => named.some((_, i) => r["c" + i] != null)));
   }
 

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>European Gas · LNG</title>
 <link rel="icon" href="data:,">
-<script src="config.js?v=20261205"></script>
+<script src="config.js?v=20261205b"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="common.js?v=20261205"></script>
-<link rel="stylesheet" href="style.css?v=20261205">
+<script src="common.js?v=20261205b"></script>
+<link rel="stylesheet" href="style.css?v=20261205b">
 </head>
 <body>
 <div class="banner" id="banner" role="alert"></div>
@@ -155,7 +155,7 @@
     o.legend.data = [String(f.current_year), String(f.current_year - 1), "5-year average", "5-year range"];
     chart("c-season").setOption(o, true);
     fillTable("#card-season", seriesTable(md.map((x) => Date.parse("2024-" + x + "T00:00:00Z")),
-      [{ name: String(f.current_year), data: ca(f.current) }, { name: String(f.current_year - 1), data: ca(f.previous) }, { name: "5y avg", data: ca(f.avg) }], GD.dp(0)));
+      [{ name: String(f.current_year), data: ca(f.current) }, { name: String(f.current_year - 1), data: ca(f.previous) }, { name: "5y avg", data: ca(f.avg) }], GD.dp(0), { seasonal: true }));
   }
 
   function entsog() {
