@@ -88,7 +88,7 @@ def _by_calendar_day(s: pd.Series) -> pd.Series:
     return out
 
 
-def _seasonal(s: pd.Series, year: int, n_years: int = 5) -> dict:
+def _seasonal(s: pd.Series, year: int, n_years: int = 5, nd: int = 2) -> dict:
     """Current year, previous year and the min/avg/max band of the n_years before `year`."""
     s = s.dropna()
     years = {}
@@ -101,14 +101,14 @@ def _seasonal(s: pd.Series, year: int, n_years: int = 5) -> dict:
     return {
         "md": list(_md_template().strftime("%m-%d")),
         "current_year": year,
-        "current": _arr(years.get(year, pd.Series(dtype=float)).reindex(_md_template().strftime("%m-%d"))),
-        "previous": _arr(years.get(year - 1, pd.Series(dtype=float)).reindex(_md_template().strftime("%m-%d"))),
+        "current": _arr(years.get(year, pd.Series(dtype=float)).reindex(_md_template().strftime("%m-%d")), nd),
+        "previous": _arr(years.get(year - 1, pd.Series(dtype=float)).reindex(_md_template().strftime("%m-%d")), nd),
         "band_years": band_years,
-        "min": _arr(band.min(axis=1)) if band_years else [],
-        "max": _arr(band.max(axis=1)) if band_years else [],
-        "avg": _arr(band.mean(axis=1)) if band_years else [],
+        "min": _arr(band.min(axis=1), nd) if band_years else [],
+        "max": _arr(band.max(axis=1), nd) if band_years else [],
+        "avg": _arr(band.mean(axis=1), nd) if band_years else [],
         # each year behind the band, so the table can show which year drives a kink
-        "years": {str(y): _arr(years[y]) for y in band_years},
+        "years": {str(y): _arr(years[y], nd) for y in band_years},
     }
 
 
@@ -165,8 +165,13 @@ def build_storage(store: Store, registry: dict[str, DatasetSpec], now: datetime 
             "status": d["status"].get(last_day),
         })
         recent = _day_index(now - timedelta(days=400), last_day)
+        # Net injection vs the 5-year range: daily values swing with weather and weekends, so every line is a
+        # trailing 7-day average (on a gap-free daily index; a day needs 5 of its 7 days reported).
+        daily = net_inj.reindex(_day_index(net_inj.index.min(), last_day))
+        net7 = daily.rolling(7, min_periods=5).mean()
         series[ent] = {
             "full_seasonal": _seasonal(full, year),
+            "net_seasonal": _seasonal(net7, year, nd=0),
             "t": _ms(recent),
             "twh": _arr(twh.reindex(recent), 1),
             "net_injection_gwh": _arr(net_inj.reindex(recent), 0),
@@ -184,6 +189,7 @@ def build_storage(store: Store, registry: dict[str, DatasetSpec], now: datetime 
             "Gas in storage at the end of each gas day, as reported by storage operators to GIE AGSI+. "
             "Status E = estimated, C = confirmed.",
             "5-year range = min / average / max of the five previous calendar years on the same date.",
+            "Net injection vs 5 years: all lines are trailing 7-day averages, to smooth out weather and weekend swings.",
         ],
     }
 

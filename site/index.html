@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>European Gas · Storage</title>
 <link rel="icon" href="data:,">
-<script src="config.js?v=20261202b"></script>
+<script src="config.js?v=20261205"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="common.js?v=20261202b"></script>
-<link rel="stylesheet" href="style.css?v=20261202b">
+<script src="common.js?v=20261205"></script>
+<link rel="stylesheet" href="style.css?v=20261205">
 </head>
 <body>
 <div class="banner" id="banner" role="alert"></div>
@@ -41,9 +41,11 @@
 
     <article class="card span-6" id="card-net">
       <div class="card-head"><h2 id="net-title">Net injection</h2><span class="unit"><span data-u="F">GWh/d</span> · + injection / − withdrawal</span>
-        <span class="tools"><button data-toggle-table>Table</button></span></div>
+        <div class="seg" role="group" aria-label="Net injection view" id="net-view" style="margin-left:auto">
+          <button data-v="season" aria-pressed="true" title="7-day average vs the previous five years">5-year</button><button data-v="recent" title="Daily, last 13 months">Daily</button></div>
+        <span class="tools" style="margin-left:8px"><button data-toggle-table>Table</button></span></div>
       <div class="chart short" id="c-net"></div><div class="table-wrap"></div>
-      <p class="note">Injection minus withdrawal as reported by storage operators, last 13 months.</p>
+      <p class="note" id="net-note"></p>
       <p class="src">Source: GIE AGSI+</p>
     </article>
 
@@ -179,9 +181,50 @@
       { label: "vs 5y pp", key: "vs_5y_pp", fmt: (v) => signed(v, 1) }], rows.slice().reverse()));
   }
 
+  let NET_VIEW = "season";
+  GD.seg("net-view", (v) => { NET_VIEW = v; net(); });
+
+  function netSeason(S, name) {
+    const f = S.net_seasonal, md = f.md;
+    document.getElementById("net-title").textContent = `${name}: net injection`;
+    document.getElementById("net-note").textContent = "7-day average of injection minus withdrawal, compared with the previous five years. Shaded band = min–max of the previous five years on the same date; dashed line = their average.";
+    const lo = ca(f.min), span = ca(f.max).map((v, i) => v == null || lo[i] == null ? null : v - lo[i]);
+    const o = base({});
+    o.xAxis = { type: "category", data: md, boundaryGap: false, axisTick: { show: false }, axisLine: { lineStyle: { color: css("--grid") } },
+      axisLabel: { color: css("--text-muted"), fontSize: 11, interval: (i, v) => v.endsWith("-01"),
+                   formatter: (v) => ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+v.slice(0, 2) - 1] } };
+    o.yAxis.axisLabel.formatter = (v) => num(v, 0);
+    o.tooltip.formatter = (ps) => {
+      const i = ps[0].dataIndex;
+      const row = (lab, v, m = "") => v == null ? "" : `<div style="display:flex;gap:10px;justify-content:space-between"><span>${m}${lab}</span><b>${signed(c(v), GD.dp(0))}</b></div>`;
+      const m = (col) => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${col}"></span>`;
+      return `<div style="min-width:200px"><div style="color:${css("--text-secondary")};margin-bottom:4px">${fmtDay.format(new Date("2024-" + ps[0].axisValue + "T00:00:00Z"))} · 7-day avg</div>` +
+        row(String(f.current_year), f.current[i], m(slot(0))) + row(String(f.current_year - 1), f.previous[i], m(slot(1))) +
+        row("5y average", f.avg[i], m(css("--ref"))) + row("5y min", f.min[i]) + row("5y max", f.max[i]) +
+        `<div style="color:${css("--text-muted")};margin-top:4px">${uF()} (+ injection, − withdrawal)</div></div>`;
+    };
+    const yrs = f.band_years.length ? `${f.band_years[0]}–${f.band_years[f.band_years.length - 1]}` : "";
+    // stackStrategy "all": the band crosses zero, and by default ECharts only stacks values of the same sign
+    o.series = [
+      { name: "band-lo", type: "line", data: lo, stack: "band", stackStrategy: "all", showSymbol: false, lineStyle: { width: 0 }, silent: true, legendHoverLink: false, tooltip: { show: false } },
+      { name: `5-year range ${yrs}`, type: "line", data: span, stack: "band", stackStrategy: "all", showSymbol: false, lineStyle: { width: 0 }, areaStyle: { color: css("--band") }, itemStyle: { color: css("--band") }, silent: true },
+      line("5-year average", ca(f.avg), css("--ref"), { lineStyle: { width: 1.5, type: "dashed", color: css("--ref") } }),
+      line(String(f.current_year - 1), ca(f.previous), slot(1)),
+      line(String(f.current_year), ca(f.current), slot(0), { lineStyle: { width: 2.5, color: slot(0) },
+        markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: css("--grid"), width: 1, type: "solid" }, data: [{ yAxis: 0 }] } }),
+    ];
+    o.legend.data = [String(f.current_year), String(f.current_year - 1), "5-year average", `5-year range ${yrs}`];
+    chart("c-net").setOption(o, true);
+    fillTable("#card-net", seriesTable(md.map((x) => Date.parse("2024-" + x + "T00:00:00Z")),
+      [{ name: String(f.current_year), data: ca(f.current) }, { name: String(f.current_year - 1), data: ca(f.previous) },
+       { name: "5y avg", data: ca(f.avg) }, { name: "5y min", data: ca(f.min) }, { name: "5y max", data: ca(f.max) }], GD.dp(0)));
+  }
+
   function net() {
     const S = DATA.series[ENT]; if (!S) return;
     const name = DATA.entities.find((e) => e.code === ENT)?.name || ENT;
+    if (NET_VIEW === "season" && S.net_seasonal) return netSeason(S, name);
+    document.getElementById("net-note").textContent = "Injection minus withdrawal as reported by storage operators, last 13 months.";
     document.getElementById("net-title").textContent = `${name}: net injection`;
     const o = base({ legend: false, unit: "GWh/d" });
     o.tooltip.formatter = axisTooltip(() => `${uF()} (+ injection, − withdrawal)`, 0);

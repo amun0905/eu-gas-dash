@@ -409,3 +409,15 @@ def test_cot_export(api, store):
     assert any("LOTS" in n and "TTF (EEX)" in n for n in idx["notes"])
     assert idx["snapshot"][0]["oi"] >= idx["snapshot"][-1]["oi"]
     assert {"ifu_net", "ifu_chg", "com_net"} <= set(idx["snapshot"][0])
+
+
+def test_storage_net_injection_seasonal(api, gie_key, store):
+    from gasdash.export import build_storage
+    main(["--store", store.url, "backfill", "agsi_storage", "--start", f"{datetime.now(timezone.utc).year - 6}-01-01"])
+    s = build_storage(store, REG)["series"]["EU"]
+    f = s["net_seasonal"]
+    assert len(f["md"]) == 366 and len(f["band_years"]) == 5
+    assert all(len(f[k]) == 366 for k in ("current", "previous", "min", "max", "avg"))
+    ok = [i for i in range(366) if None not in (f["min"][i], f["avg"][i], f["max"][i])]
+    assert ok and all(f["min"][i] <= f["avg"][i] <= f["max"][i] for i in ok)
+    assert all(isinstance(v, int) or (isinstance(v, float) and v == round(v)) for v in f["avg"] if v is not None)  # whole GWh/d
