@@ -56,13 +56,13 @@
 <script>
 (() => {
   const { c, ca, uF, nf, sf, css, slot, num, signed, base, line, area, pairs, chart, table, seriesTable, fillTable, fmtDayY, esc } = GD;
-  const GROUPS = ["Norway", "Russia", "Other imports", "To Ukraine", "Interconnectors"];
-  const STACKED = new Set(["Norway", "Other imports", "To Ukraine"]);
+  const GROUPS = ["Norway", "Russia", "Other imports", "Ukraine", "Interconnectors"];
+  const STACKED = new Set(["Norway", "Other imports"]);   // Ukraine flows run both ways, so lines, not a stack
   const NOTES = {
     "Norway": "Gassco landings read on the receiving side: Emden and Dornum (DE/NL), Zeebrugge (BE), Dunkerque (FR), Nybro (DK, Baltic Pipe) and Easington (GB, from National Gas). Norwegian gas landing at St Fergus is metered with UK gas and is not included.",
     "Russia": "TurkStream is the last pipeline carrying Russian gas into the EU (entry at Strandzha 2, Bulgaria); onward flows to Serbia and Hungary show where it goes. Kotlovka/Sakiai is transit through Lithuania to Kaliningrad. Velke Kapusany (Ukraine transit) is kept as a reference: it ended in January 2025.",
     "Other imports": "Pipeline imports from Azerbaijan (TAP), Algeria (TransMed, Medgaz) and Libya (Greenstream). Tarifa is net: negative = flow from Spain to Morocco.",
-    "To Ukraine": "Exports from the EU into Ukraine at the Slovak, Hungarian and Polish borders.",
+    "Ukraine": "Net flows at the Slovak, Hungarian and Polish borders with Ukraine, read on the EU side: positive = EU → Ukraine, negative = Ukraine → EU. The dashed line is the total.",
     "Interconnectors": "Net flows at key borders, read at one operator: positive = flow in the direction named in the legend.",
   };
   let DATA = null, DAYS = 90, GROUP = new URLSearchParams(location.search).get("group") || "Norway";
@@ -84,13 +84,13 @@
     const sumG = (g) => DATA.latest.filter((r) => r.group === g).reduce((s, r) => s + (r.value || 0), 0);
     const sumG30 = (g) => DATA.latest.filter((r) => r.group === g).reduce((s, r) => s + (r.avg_30d || 0), 0);
     const day = DATA.latest.map((r) => r.gas_day).sort().pop();
-    const ts = by("ru_turkstream"), ua = sumG("To Ukraine");
+    const ts = by("ru_turkstream"), ua = sumG("Ukraine");
     const k = (label, value, unit, sub) => `<div class="kpi"><div class="label">${label}</div><div class="value">${value}<small>${unit}</small></div><div class="sub">${sub}</div></div>`;
     document.getElementById("kpis").innerHTML = [
       k("Norway, all landings", nf(sumG("Norway"), 0), uF(), `30d avg ${nf(sumG30("Norway"), 0)}`),
       k("TurkStream into EU", nf(ts?.value, 0), uF(), `30d avg ${nf(ts?.avg_30d, 0)}`),
       k("Other pipeline imports", nf(sumG("Other imports"), 0), uF(), `30d avg ${nf(sumG30("Other imports"), 0)}`),
-      k("EU → Ukraine", nf(ua, 0), uF(), `30d avg ${nf(sumG30("To Ukraine"), 0)}`),
+      k("EU ↔ Ukraine, net", sf(ua, 0), uF(), `30d avg ${sf(sumG30("Ukraine"), 0)}; negative = Ukraine → EU`),
       k("NL → DE", sf(by("ic_nl_de")?.value, 0), uF(), "net, VIP TTF-THE"),
       k("IUK: GB → BE", sf(by("ic_be_gb") ? -by("ic_be_gb").value : null, 0), uF(), "net; negative = flowing to GB"),
     ].join("");
@@ -105,7 +105,7 @@
     const t = DATA.t.slice(0, tEnd), i0 = cut(t), tt = t.slice(i0);
     // colour follows the series' position in the config, not its rank, so it is stable across ranges
     const stacked = STACKED.has(GROUP);
-    document.getElementById("g-title").textContent = GROUP === "To Ukraine" ? "Flows into Ukraine" : `${GROUP}: flows by point`;
+    document.getElementById("g-title").textContent = GROUP === "Ukraine" ? "Ukraine: net flows by point" : `${GROUP}: flows by point`;
     document.getElementById("g-note").textContent = NOTES[GROUP] || "";
     document.getElementById("g-unit").textContent = stacked ? `${uF()} · stacked` : uF();
     document.getElementById("g-src").textContent = ss.some((s) => s.source === "nationalgas") ? "Sources: ENTSOG Transparency Platform; National Gas Transmission (Easington)" : "Source: ENTSOG Transparency Platform";
@@ -123,6 +123,13 @@
       if (stacked) return { ...area(s.label, d, slot(k)), areaStyle: { color: slot(k), opacity: 1 }, lineStyle: { width: 1, color: css("--surface-1") } };
       return line(s.label, d, slot(k));
     });
+    if (GROUP === "Ukraine" && ss.length) {
+      // Flows run both ways here: add the total across the border and a zero line to read the sign against
+      const tot = tt.map((x, j) => { const vs = ss.map((s) => s.values[j + i0]); return vs.every((v) => v == null) ? null : vs.reduce((a, v) => a + (v || 0), 0); });
+      o.series.push(line("Total, all three points", pairs(tt, ca(tot, "eu")), css("--text-primary"),
+        { lineStyle: { width: 2, type: "dashed", color: css("--text-primary") },
+          markLine: { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: css("--ref"), width: 1, type: "solid" }, data: [{ yAxis: 0 }] } }));
+    }
     if (nomIdx !== Infinity && nomIdx >= i0 && nomIdx < t.length - 1 && !(stackedG && tEnd < DATA.t.length) && o.series.length)
       o.series[0].markArea = { silent: true, itemStyle: { color: css("--nom-shade") },
         data: [[{ xAxis: t[nomIdx] - 432e5, name: "Nominated", label: { color: css("--text-muted"), fontSize: 11, position: "insideTop" } }, { xAxis: t[t.length - 1] + 432e5 }]] };

@@ -97,19 +97,27 @@ series:
       - ES-TSO-0006ITP-00082entry
       - {key: ES-TSO-0006ITP-00082exit, sign: -1}
 
-  # ---------------------------------------------------------------- Flows to Ukraine
+  # ---------------------------------------------------------------- Ukraine borders
+  # Net flows read on the EU side: positive = EU -> Ukraine (exit), negative = Ukraine -> EU (entry).
+  # The flows run both ways: in Q4 2026 Ukraine was sending gas into the EU at all three points.
   - id: ua_slovakia
-    group: To Ukraine
-    label: Budince (SK > UA)
-    keys: [SK-TSO-0001ITP-00421exit]
+    group: Ukraine
+    label: Budince (SK > UA, net)
+    keys:
+      - SK-TSO-0001ITP-00421exit
+      - {key: SK-TSO-0001ITP-00421entry, sign: -1}
   - id: ua_hungary
-    group: To Ukraine
-    label: VIP Bereg (HU > UA)
-    keys: [HU-TSO-0001ITP-10006exit]
+    group: Ukraine
+    label: VIP Bereg (HU > UA, net)
+    keys:
+      - HU-TSO-0001ITP-10006exit
+      - {key: HU-TSO-0001ITP-10006entry, sign: -1}
   - id: ua_poland
-    group: To Ukraine
-    label: Hermanowice (PL > UA)
-    keys: [PL-TSO-0002ITP-10008exit]
+    group: Ukraine
+    label: Hermanowice (PL > UA, net)
+    keys:
+      - PL-TSO-0002ITP-10008exit
+      - {key: PL-TSO-0002ITP-10008entry, sign: -1}
 
   # ---------------------------------------------------------------- Key intra-EU interconnectors
   # Net flows read at one operator: positive = flow in the direction named in the label.
