@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>European Gas · Storage</title>
 <link rel="icon" href="data:,">
-<script src="config.js?v=20261205b"></script>
+<script src="config.js?v=20261217"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="common.js?v=20261205b"></script>
-<link rel="stylesheet" href="style.css?v=20261205b">
+<script src="common.js?v=20261217"></script>
+<link rel="stylesheet" href="style.css?v=20261217">
 </head>
 <body>
 <div class="banner" id="banner" role="alert"></div>
@@ -184,6 +184,13 @@
   let NET_VIEW = "season";
   GD.seg("net-view", (v) => { NET_VIEW = v; net(); });
 
+  // Seasonal table: one row per date Jan -> Dec; this year, last year and the 5-year average / min / max.
+  function netSeasonTable(f) {
+    return seriesTable(f.md.map((x) => Date.parse("2024-" + x + "T00:00:00Z")),
+      [{ name: String(f.current_year), data: ca(f.current) }, { name: String(f.current_year - 1), data: ca(f.previous) },
+       { name: "5y avg", data: ca(f.avg) }, { name: "5y min", data: ca(f.min) }, { name: "5y max", data: ca(f.max) }], GD.dp(0), { seasonal: true });
+  }
+
   function netSeason(S, name) {
     const f = S.net_seasonal, md = f.md;
     document.getElementById("net-title").textContent = `${name}: net injection`;
@@ -215,23 +222,23 @@
     ];
     o.legend.data = [String(f.current_year), String(f.current_year - 1), "5-year average", `5-year range ${yrs}`];
     chart("c-net").setOption(o, true);
-    fillTable("#card-net", seriesTable(md.map((x) => Date.parse("2024-" + x + "T00:00:00Z")),
-      [{ name: String(f.current_year), data: ca(f.current) }, { name: String(f.current_year - 1), data: ca(f.previous) },
-       { name: "5y avg", data: ca(f.avg) }, { name: "5y min", data: ca(f.min) }, { name: "5y max", data: ca(f.max) }], GD.dp(0), { seasonal: true }));
+    fillTable("#card-net", netSeasonTable(f));
   }
 
   function net() {
     const S = DATA.series[ENT]; if (!S) return;
     const name = DATA.entities.find((e) => e.code === ENT)?.name || ENT;
     if (NET_VIEW === "season" && S.net_seasonal) return netSeason(S, name);
-    document.getElementById("net-note").textContent = "Injection minus withdrawal as reported by storage operators, last 13 months.";
+    document.getElementById("net-note").textContent = "Injection minus withdrawal as reported by storage operators, last 13 months. The table compares each day with the same date in previous years (daily values, not averaged).";
     document.getElementById("net-title").textContent = `${name}: net injection`;
     const o = base({ legend: false, unit: "GWh/d" });
     o.tooltip.formatter = axisTooltip(() => `${uF()} (+ injection, − withdrawal)`, 0);
     o.series = [{ name: "Net injection", type: "bar", barCategoryGap: "10%",
       data: S.t.map((t, i) => { const v = c(S.net_injection_gwh[i]); return { value: [t, v], itemStyle: { color: v >= 0 ? css("--div-neg") : css("--div-pos") } }; }) }];
     chart("c-net").setOption(o, true);
-    fillTable("#card-net", seriesTable(S.t, [{ name: `Net injection ${uF()}`, data: ca(S.net_injection_gwh) }, { name: `Gas in storage ${uS()}`, data: ca(S.twh) }], GD.dp(0)));
+    // Same columns as the 5-year table, but each day's own value (not the 7-day average)
+    if (S.net_seasonal_daily) fillTable("#card-net", netSeasonTable(S.net_seasonal_daily));
+    else fillTable("#card-net", seriesTable(S.t, [{ name: `Net injection ${uF()}`, data: ca(S.net_injection_gwh) }, { name: `Gas in storage ${uS()}`, data: ca(S.twh) }], GD.dp(0)));
   }
 
   function hdd() {

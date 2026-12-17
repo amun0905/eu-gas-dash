@@ -172,6 +172,8 @@ def build_storage(store: Store, registry: dict[str, DatasetSpec], now: datetime 
         series[ent] = {
             "full_seasonal": _seasonal(full, year),
             "net_seasonal": _seasonal(net7, year, nd=0),
+            # the same comparison on raw daily values, for the Daily view's table
+            "net_seasonal_daily": _seasonal(daily, year, nd=0),
             "t": _ms(recent),
             "twh": _arr(twh.reindex(recent), 1),
             "net_injection_gwh": _arr(net_inj.reindex(recent), 0),

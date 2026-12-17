@@ -421,3 +421,10 @@ def test_storage_net_injection_seasonal(api, gie_key, store):
     ok = [i for i in range(366) if None not in (f["min"][i], f["avg"][i], f["max"][i])]
     assert ok and all(f["min"][i] <= f["avg"][i] <= f["max"][i] for i in ok)
     assert all(isinstance(v, int) or (isinstance(v, float) and v == round(v)) for v in f["avg"] if v is not None)  # whole GWh/d
+    d = s["net_seasonal_daily"]                                   # raw daily values, same layout
+    assert d["md"] == f["md"] and d["band_years"] == f["band_years"]
+    raw = dict(zip(s["t"], s["net_injection_gwh"]))
+    import pandas as pd
+    t_last = max(t for t, v in raw.items() if v is not None)
+    md = pd.Timestamp(t_last, unit="ms").strftime("%m-%d")
+    assert abs(d["current"][d["md"].index(md)] - raw[t_last]) <= 0.5   # the day's own value, not a 7-day mean
