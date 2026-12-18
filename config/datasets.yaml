@@ -409,6 +409,8 @@ datasets:
     max_staleness_hours: 400   # weekly: positions on Friday, published the following Tue/Wed, plus a few days' slack
     options:
       bootstrap_days: 60       # weekly data: a first update without a backfill still gets a few reports
+      recent_publications_days: 21   # also fetch anything published in the last 3 weeks for older weeks
+                                     # (late reports and amendments, e.g. 16 Oct 2026 first published 15 Dec)
       # tv_mic:wp_vpcode -> how the site labels it. other_is_mwh: the venue's older reports carry unit OTHER but
       # are MWh (checked against its MWh-labelled reports). Weeks reported in LOTS can't be converted
       # (a gas lot is 1 MW over the delivery period, so its MWh size varies) and are left off the charts.

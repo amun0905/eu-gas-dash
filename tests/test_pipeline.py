@@ -428,3 +428,26 @@ def test_storage_net_injection_seasonal(api, gie_key, store):
     t_last = max(t for t, v in raw.items() if v is not None)
     md = pd.Timestamp(t_last, unit="ms").strftime("%m-%d")
     assert abs(d["current"][d["md"].index(md)] - raw[t_last]) <= 0.5   # the day's own value, not a 7-day mean
+
+
+
+def test_cot_update_picks_up_late_publication_for_old_week(api, store):
+    """A report for a week far outside the update's look-back, first published recently, is still fetched."""
+    import fakes
+    from datetime import date, timedelta
+    today = datetime.now(timezone.utc).date()
+    old_week = today - timedelta(days=(today.weekday() - 4) % 7) - timedelta(weeks=10)   # a Friday ~10 weeks ago
+    spec = REG["esma_cot"]
+    fakes.ESMA_HIDDEN.add(old_week)
+    try:
+        main(["--store", store.url, "backfill", "esma_cot", "--start", str(today - timedelta(weeks=20))])
+        weeks = set(store.read(spec)["refDate"].dt.date)
+        assert old_week not in weeks
+        fakes.ESMA_HIDDEN.discard(old_week)
+        fakes.ESMA_LATE[old_week] = today - timedelta(days=2)              # now published, two days ago
+        main(["--store", store.url, "update", "esma_cot"])
+        df = store.read(spec)
+        got = df[df["refDate"].dt.date == old_week]
+        assert set(got["reportType"]) >= {"COMB"} and len(got) > 0
+    finally:
+        fakes.ESMA_HIDDEN.clear(); fakes.ESMA_LATE.clear()

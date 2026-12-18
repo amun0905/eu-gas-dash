@@ -243,19 +243,29 @@ STORAGE_SITES = [
 
 # ---------------------------------------------------------------- ESMA CoT register (Solr)
 FUTR_START = date(2026, 9, 4)
+ESMA_HIDDEN: set = set()      # weeks the fake register doesn't have (tests set this)
+ESMA_LATE: dict = {}          # week -> publication date, for reports published late
 
 
 def _esma_docs(q: str) -> list[dict]:
     prods = re.findall(r'tv_mic:"(\w+)" AND wp_vpcode:"(\w+)"', q)
     rng = re.search(r"wp_refdt:\[(\S+) TO (\S+)\}", q)
-    a = date.fromisoformat(rng.group(1)[:10]); b = date.fromisoformat(rng.group(2)[:10])
+    pub = re.search(r"wp_pubdt:\[(\S+) TO \*\]", q)
     first = date(2018, 2, 2)                                   # a Friday
+    a = first if rng.group(1) == "*" else date.fromisoformat(rng.group(1)[:10])
+    b = date.fromisoformat(rng.group(2)[:10])
+    pub_from = date.fromisoformat(pub.group(1)[:10]) if pub else None
     d = max(first, a + timedelta(days=(4 - a.weekday()) % 7))
     docs, n = [], 0
     while d < b and d <= TODAY - timedelta(days=5):
         for mic, code in prods:
             for rpt in ("COMB", "FUTR"):
                 if rpt == "FUTR" and d < FUTR_START:
+                    continue
+                if d in ESMA_HIDDEN:                                # not published (yet)
+                    continue
+                published = ESMA_LATE.get(d, d + timedelta(days=4))
+                if pub_from and published < pub_from:
                     continue
                 n += 1
                 k = d.toordinal() / 40 + (0.3 if rpt == "FUTR" else 0)
@@ -271,7 +281,7 @@ def _esma_docs(q: str) -> list[dict]:
                 funds_short = 200 - 80 * math.sin(k)
                 docs.append({
                     "id": str(n), "tv_mic": mic, "tv_name": "ICE Endex" if mic == "NDEX" else "EEX",
-                    "wp_refdt": f"{d}T00:00:00Z", "wp_pubdt": f"{d + timedelta(days=4)}T14:00:00Z",
+                    "wp_refdt": f"{d}T00:00:00Z", "wp_pubdt": f"{published}T14:00:00Z",
                     "wp_cednm": f"{code}-Fake gas futures", "wp_vpcode": code, "wp_sts": "AMND", "wp_munit": unit,
                     "wp_rptype": rpt,
                     "wp_pos_name": ["Number of positions"] * 3 + ["Changes since last report"] * 3

@@ -122,9 +122,8 @@ class EsmaClient:
             raise RuntimeError(f"ESMA register: unexpected answer {str(body)[:200]}")
         return body["response"]
 
-    def fetch(self, spec: DatasetSpec, start: datetime, end: datetime) -> Iterator[pd.DataFrame]:
+    def _paged(self, spec: DatasetSpec, q: str, what: str) -> Iterator[pd.DataFrame]:
         products: dict = spec.options["products"]
-        q = f"{product_query(products)} AND wp_refdt:[{_solr_time(start)} TO {_solr_time(end)}}}"
         offset, total = 0, None
         while total is None or offset < total:
             resp = self.query(q, start=offset)
@@ -134,7 +133,21 @@ class EsmaClient:
                 break
             offset += len(docs)
             df = parse_docs(docs, products)
-            log.info("%s %s..%s: %d reports -> %d rows (%d/%d)", spec.name, start.date(), end.date(),
-                     len(docs), len(df), offset, total)
+            log.info("%s %s: %d reports -> %d rows (%d/%d)", spec.name, what, len(docs), len(df), offset, total)
             if not df.empty:
                 yield df
+
+    def fetch(self, spec: DatasetSpec, start: datetime, end: datetime) -> Iterator[pd.DataFrame]:
+        products: dict = spec.options["products"]
+        pq = product_query(products)
+        yield from self._paged(spec, f"{pq} AND wp_refdt:[{_solr_time(start)} TO {_solr_time(end)}}}",
+                               f"weeks {start.date()}..{end.date()}")
+        # Venues publish late reports and amendments for weeks far in the past (e.g. ICE Endex's 16 Oct 2026 report,
+        # first published on 15 Dec). When this fetch reaches the present (every update, and a backfill's last chunk),
+        # also take everything *published* recently that refers to a week before this window.
+        now = pd.Timestamp.now(tz="UTC")
+        days = int(spec.options.get("recent_publications_days", 21))
+        if days > 0 and pd.Timestamp(_solr_time(end)) >= now - pd.Timedelta(days=2):
+            since = now - pd.Timedelta(days=days)
+            yield from self._paged(spec, f"{pq} AND wp_pubdt:[{_solr_time(since)} TO *] AND wp_refdt:[* TO {_solr_time(start)}}}",
+                                   f"published since {since.date()} for weeks before {pd.Timestamp(start).date()}")
