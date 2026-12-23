@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>European Gas · Guide</title>
+<meta name="description" content="An informal guide to European gas markets: how gas is traded and priced, trading hubs, supply sources and price drivers.">
+<link rel="icon" href="data:,">
+<script src="config.js?v=20261223"></script>
+<script src="common.js?v=20261223"></script>
+<link rel="stylesheet" href="style.css?v=20261223">
+<style>
+  .guide { --head: 60px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; max-width: 1040px; margin: 0 auto; align-items: start; }
+  .toc { position: sticky; top: calc(var(--head) + 18px); max-height: calc(100vh - var(--head) - 36px); overflow-y: auto; font-size: 13px; }
+  .toc summary { font-size: 12px; font-weight: 600; color: var(--text-muted); padding: 0 10px 6px; list-style: none; }
+  .toc summary::-webkit-details-marker { display: none; }
+  .toc ul { list-style: none; margin: 0; padding: 0; }
+  .toc a { display: block; padding: 5px 10px; color: var(--text-secondary); text-decoration: none; border-left: 2px solid var(--border); }
+  .toc ul ul a { padding-left: 24px; }
+  .toc a:hover { color: var(--text-primary); background: var(--grid); }
+  .toc a[aria-current="true"] { color: var(--text-primary); font-weight: 600; border-left-color: var(--accent); }
+
+  .prose { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 30px 40px 36px;
+           font-size: 16px; line-height: 1.65; min-width: 0; overflow-wrap: break-word; }
+  .prose > *, .prose .item > * { max-width: 68ch; }
+  .prose h1 { font-size: 27px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 12px; }
+  .prose h2 { font-size: 21px; line-height: 1.3; letter-spacing: -0.01em; margin: 40px 0 10px; }
+  .prose h3 { font-size: 16.5px; line-height: 1.4; margin: 26px 0 6px; }
+  .prose h1, .prose h2, .prose h3, .prose .item { scroll-margin-top: calc(var(--head) + 16px); }
+  .prose p { margin: 0 0 14px; }
+  .prose .lead { color: var(--text-secondary); }
+  .prose a { color: var(--accent); text-underline-offset: 2px; }
+  .prose ul, .prose ol { margin: 0 0 14px; padding-left: 24px; }
+  .prose li { margin-bottom: 6px; }
+  .prose .item { border-left: 3px solid var(--border); padding-left: 18px; margin: 20px 0; }
+  .prose .item h3 { margin-top: 0; }
+  .prose .item > :last-child { margin-bottom: 0; }
+  .prose .live { font-size: 13.5px; }
+  .prose a:focus-visible, .toc a:focus-visible, .toc summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (min-width: 861px) { .toc summary { pointer-events: none; } }
+  @media (max-width: 860px) {
+    header { position: static; }
+    .guide { --head: 44px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .toc { top: 0; z-index: 4; max-height: 80vh; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; }
+    .toc summary { padding: 11px 14px; font-size: 14px; color: var(--text-primary); cursor: pointer; }
+    .toc summary::after { content: "▾"; float: right; color: var(--text-muted); }
+    .toc details[open] summary::after { content: "▴"; }
+    .toc ul a { padding-top: 8px; padding-bottom: 8px; }
+    .prose { padding: 22px 18px 26px; }
+    .prose h1 { font-size: 23px; }
+  }
+
+  .prose .shares { width: auto; min-width: min(100%, 460px); font-size: 14px; margin: 0 0 18px; }
+  .prose .shares caption { text-align: left; font-size: 13px; color: var(--text-muted); padding-bottom: 6px; }
+  .prose .shares th, .prose .shares td { white-space: normal; padding: 5px 8px; text-align: left; position: static; }
+  .prose .shares th:first-child { padding-left: 0; }
+  .prose .shares tbody th { font-weight: 400; color: var(--text-primary); padding-left: 0; }
+  .prose .shares td { width: 45%; white-space: nowrap; }
+  .prose .shares i { display: inline-block; height: 10px; border-radius: 2px; background: var(--accent); margin-right: 8px; vertical-align: baseline; }
+</style>
+</head>
+<body>
+<header></header>
+
+<main>
+<div class="guide">
+  <nav class="toc" id="toc" aria-label="On this page">
+    <details open>
+      <summary>On this page</summary>
+      <ul>
+        <li><a href="#basics">The basics</a>
+          <ul>
+            <li><a href="#demand">Who uses gas in Europe</a></li>
+          </ul></li>
+        <li><a href="#markets">Markets</a>
+          <ul>
+            <li><a href="#contracts">Forwards, futures and spot</a></li>
+            <li><a href="#exchanges">Exchanges and brokers</a></li>
+            <li><a href="#hubs">Trading hubs</a></li>
+            <li><a href="#capacity">Entry and exit capacity</a></li>
+          </ul></li>
+        <li><a href="#prices">Prices</a>
+          <ul>
+            <li><a href="#gas-price">What is “the gas price”?</a></li>
+            <li><a href="#assessments">Price assessments</a></li>
+          </ul></li>
+        <li><a href="#supply">Supply sources</a></li>
+        <li><a href="#drivers">Price drivers</a></li>
+      </ul>
+    </details>
+  </nav>
+
+  <article class="prose">
+    <h1>Guide to European Gas Markets</h1>
+    <p class="lead">What follows is an informal guide to European gas markets: what gas is used for, how it is traded and priced, and where it comes from. Data on many of these concepts can be found in the other dashboard tabs and is linked at various points in the guide.</p>
+
+    <h2 id="basics">The basics</h2>
+    <p>Natural gas is a fossil fuel made mostly of methane (CH<sub>4</sub>). It is commonly burned:</p>
+    <ul>
+      <li>For space heating, hot water and cooking in homes and businesses</li>
+      <li>For industrial heat needed to make steel, glass, cement, ceramics, paper and food</li>
+      <li>To spin a turbine, either by boiling water into steam (in a CCGT) or using the burned gas directly (in an OCGT), to generate electricity</li>
+      <li>In an internal combustion engine to power a car (using compressed natural gas) or a ship (using liquefied natural gas)</li>
+    </ul>
+    <p>It is also commonly used as a raw material in chemical processes to create hydrogen (H<sub>2</sub>), ammonia (NH<sub>3</sub>), methanol (CH<sub>3</sub>OH), ethylene (C<sub>2</sub>H<sub>4</sub>) and propylene (C<sub>3</sub>H<sub>6</sub>). These chemicals can be turned into:</p>
+    <ul>
+      <li>Fertiliser, from ammonia</li>
+      <li>Plastics, from ethylene and propylene</li>
+      <li>Glues, paints and solvents, from methanol</li>
+      <li>Refined petrol and diesel, where hydrogen is used to remove sulphur and break down heavy oil</li>
+    </ul>
+
+    <h3 id="demand">Who uses gas in Europe</h3>
+    <table class="shares">
+      <caption>EU natural gas demand by use, 2024. Source: Eurostat</caption>
+      <thead><tr><th scope="col">Use</th><th scope="col">Approximate share</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Households and commercial buildings (mostly space heating)</th><td><i style="width:105px"></i>35%</td></tr>
+        <tr><th scope="row">Power generation</th><td><i style="width:90px"></i>30%</td></tr>
+        <tr><th scope="row">Industrial heating</th><td><i style="width:75px"></i>25%</td></tr>
+        <tr><th scope="row">Feedstock in chemical processes</th><td><i style="width:12px"></i>4%</td></tr>
+        <tr><th scope="row">The energy sector’s own use, such as extraction and refining</th><td><i style="width:9px"></i>3%</td></tr>
+        <tr><th scope="row">Agriculture and forestry</th><td><i style="width:3px"></i>1%</td></tr>
+        <tr><th scope="row">Transport</th><td><i style="width:3px"></i>1%</td></tr>
+        <tr><th scope="row">Other uses</th><td><i style="width:3px"></i>1%</td></tr>
+      </tbody>
+    </table>
+    <p>In other words, the vast majority (90%) of natural gas in Europe is burned for electricity and heating. To stop burning natural gas, we therefore need to make use of other ways to generate electricity (e.g. wind, solar, hydro, nuclear) and other ways to provide heat (e.g. using electricity to power a heat pump, or geothermal heat).</p>
+
+    <h2 id="markets">Markets</h2>
+    <p>Natural gas has the advantage over electricity that it is easy to <a href="./#card-season">store</a> and transport. It does not need to be supplied in the same second it is consumed, so it does not need centrally managed dispatch mechanisms, such as <a href="https://amun0905.github.io/gb-power-dash/guide.html#day-ahead">day-ahead auctions</a>, or a real-time <a href="https://amun0905.github.io/gb-power-dash/guide.html#balancing-mechanism">balancing mechanism</a>.</p>
+    <p class="live"><a href="./">See how much gas is in storage on the Storage tab</a></p>
+
+    <section class="item" id="contracts">
+      <h3>Forwards, futures and spot</h3>
+      <p>Instead, contracting arrangements include bilateral long-term agreements, or forwards and futures which are traded on an exchange or over the counter (OTC) via a broker.</p>
+      <p>Different definitions float around, but generally <strong>forwards</strong> are traded OTC and the contract is a private bilateral agreement, whereas <strong>futures</strong> are traded on an exchange and cleared through a clearing house.</p>
+      <p>Many people will also talk about a <strong>spot market</strong>, which is not really a separate market but just the short end of the forward curve, typically referring to day-ahead, weekend and within-day contracts.</p>
+    </section>
+
+    <section class="item" id="exchanges">
+      <h3>Exchanges and brokers</h3>
+      <p>The biggest exchanges in Europe are ICE and EEX. The platform most used for OTC trading is Trayport’s Joule, which aggregates prices from different brokers like TP ICAP, Marex, GFI and Griffin (depending on who you have agreements with).</p>
+      <p class="live"><a href="cot.html">See who holds gas futures on ICE and EEX on the CoT tab</a></p>
+    </section>
+
+    <section class="item" id="hubs">
+      <h3>Trading hubs</h3>
+      <p>The European gas network is divided into network areas, each with a trading point or <strong>hub</strong> that represents it. The most active trading hubs are the TTF in the Netherlands, THE in Germany, NBP in Great Britain, PSV in Italy and PEG in France.</p>
+      <p class="live"><a href="flows.html?group=Interconnectors#card-group">See flows between network areas on the Flows tab</a></p>
+    </section>
+
+    <section class="item" id="capacity">
+      <h3>Entry and exit capacity</h3>
+      <p>Once you have bought gas at a trading point and intend to take delivery, you must also book entry/exit capacity. <strong>Entry</strong> is for putting gas into a zone and <strong>exit</strong> is for taking it out. Cross-border capacity is auctioned on platforms such as <a href="https://www.prisma-capacity.eu/" target="_blank" rel="noopener">PRISMA</a>.</p>
+      <p class="live"><a href="auctions.html">See where capacity auctions cleared at a premium on the Auctions tab</a></p>
+    </section>
+
+    <h2 id="prices">Prices</h2>
+    <h3 id="gas-price">What is “the gas price”?</h3>
+    <p>When people talk about “the power price”, they usually mean the price that cleared in the day-ahead auction for a specific market at a specific time. When people talk about “the gas price”, it is less clear what price they mean specifically.</p>
+    <p>Because power is non-trivial to store and transport, power prices vary significantly by time and place across Europe. The price of gas, on the other hand, is more connected across Europe, with relatively stable spreads between the different hubs.</p>
+    <p>Because the TTF is the most liquid hub, it is normally the one referred to as “the gas price” in Europe. The most liquid contract is the one for delivery next month, the <strong>front-month</strong> contract.</p>
+    <p class="live"><a href="cot.html#card-oi">See open interest in TTF futures on the CoT tab</a></p>
+
+    <h3 id="assessments">Price assessments</h3>
+    <p>But this TTF front-month contract is traded continuously through the day, so how should you define the gas price on day X?</p>
+    <p>The wish by market participants to have daily prices (to do things like give traders a daily P&amp;L) gave rise to the curious business of providing price assessments. The benchmark TTF price assessment provider is ICIS. At 16:30 UK time each trading day, price reporters at ICIS (I was one for three years) <a href="https://cjp-rbi-icis-compliance.s3.eu-west-1.amazonaws.com/wp-content/uploads/2022/08/02133719/European-Spot-Gas-Markets-Methodology-26-July-2022.pdf" target="_blank" rel="noopener">provide an assessment</a> of what the gas price is at that time, based on activity on exchanges and OTC, and sell that price to market participants.</p>
+    <p>Whereas intraday, balancing and day-ahead power prices are freely accessible in most European markets, reference gas prices require payment to pricing agencies like ICIS and are therefore not included in this dashboard.</p>
+    <p>ICE Endex does provide a daily settlement price for listed TTF contracts in its <a href="https://www.ice.com/report-center" target="_blank" rel="noopener">end-of-day reports</a>, but has not allowed me to republish them.</p>
+
+    <h2 id="supply">Supply sources</h2>
+    <p>Europe still uses a lot of gas but does not produce a lot of gas anymore. The Groningen field in the Netherlands used to be a major source of exports and helped establish the TTF as a key gas hub, but production was ramped down in the 2010s due to earthquakes caused by the gas extraction.</p>
+    <p>Today, <a href="flows.html?group=Norway#card-group">Norway</a> is Europe’s largest source of “domestic” supply, accounting for 30% of EU imports. Another 30% comes from the US via LNG carriers.</p>
+    <p class="live"><a href="flows.html?group=Norway#card-group">See Norwegian flows by landing point on the Flows tab</a></p>
+    <p>Russia used to be a major supplier of pipeline gas via Ukraine, the Nord Stream 1 pipeline and the Yamal pipeline, but these flows have now stopped. Gas still flows via <a href="flows.html?group=Russia#card-group">TurkStream</a> to Turkey and the Balkans.</p>
+    <p>Other pipeline sources include <a href="flows.html?group=Other%20imports#card-group">Algerian gas into Italy and Spain, and Azerbaijani gas into Italy</a>.</p>
+    <p>LNG can in theory come to Europe from anywhere, but US supply dominates because other large LNG suppliers (mainly Qatar and Australia) are geographically better placed to deliver to Asia.</p>
+    <p class="live"><a href="lng.html#card-country">See LNG send-out by receiving country on the LNG tab</a></p>
+
+    <h2 id="drivers">Price drivers</h2>
+    <p>As usual, prices are driven by supply and demand. Demand is fairly predictable and highly weather-dependent. In particular, when it is cold, <a href="./#card-hdd">gas demand for heating</a> rises sharply.</p>
+    <p class="live"><a href="weather.html">See temperature forecasts across Europe on the Weather tab</a></p>
+    <p>The supply side is less predictable, and supply disruptions tend to be the source of large price spikes. In particular, disruptions to <a href="flows.html?group=Norway#card-group">Norwegian flows</a> or global LNG supply are highly impactful.</p>
+    <p class="live"><a href="events.html#card-timeline">See active and planned outages on the Events tab</a></p>
+    <p>Geopolitics are followed closely, as they can lead to supply disruptions, such as the <a href="https://en.wikipedia.org/wiki/2026_Strait_of_Hormuz_crisis" target="_blank" rel="noopener">closure of the Strait of Hormuz</a>.</p>
+    <p>When gas prices spike, this feeds through directly to <a href="https://amun0905.github.io/gb-power-dash/prices.html">power prices</a> in countries that need gas to meet electricity demand, or countries that are interconnected with such countries.</p>
+  </article>
+</div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  GD.header("guide.html");
+  const guide = document.querySelector(".guide"), header = document.querySelector("header");
+  const details = document.querySelector("#toc details");
+  const links = [...document.querySelectorAll("#toc a")];
+  const targets = links.map((a) => document.getElementById(a.hash.slice(1)));
+  const narrow = matchMedia("(max-width: 860px)");
+  let current = null;
+
+  function layout() {
+    details.open = !narrow.matches;
+    sizeHeader();
+  }
+  function sizeHeader() {
+    if (narrow.matches) guide.style.removeProperty("--head");
+    else guide.style.setProperty("--head", `${header.offsetHeight}px`);
+    mark();
+  }
+  // Highlight the last section whose heading has passed the top of the reading area.
+  function mark() {
+    const line = (narrow.matches ? 44 : header.offsetHeight) + 40;
+    let i = 0;
+    targets.forEach((t, k) => { if (t.getBoundingClientRect().top <= line) i = k; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) {
+      // The last sections can't reach the top, so trust the link that was followed.
+      const followed = targets.findIndex((t) => `#${t.id}` === location.hash);
+      i = followed > i ? followed : targets.length - 1;
+    }
+    if (links[i] === current) return;
+    if (current) current.removeAttribute("aria-current");
+    current = links[i];
+    current.setAttribute("aria-current", "true");
+  }
+  document.getElementById("toc").addEventListener("click", (e) => {
+    if (e.target.closest("a") && narrow.matches) details.open = false;
+  });
+  narrow.addEventListener("change", layout);
+  addEventListener("resize", sizeHeader);
+  addEventListener("hashchange", mark);
+  addEventListener("scroll", mark, { passive: true });
+  layout();
+})();
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "4b0b6f02732541bab278f3424e3b0bf9"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

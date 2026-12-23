@@ -28,6 +28,7 @@ files that a static website (GitHub Pages) reads.
 | Auctions | Capacity auctions that cleared with a premium | ENTSOG CMP data |
 | CoT | Weekly Commitment of Traders for TTF, THE, PEG, PSV, ZTP, PVB and CEGH futures (ICE Endex and EEX): net position by category, long vs short, commercial hedging vs other, open interest, position holders, futures + options vs futures only, all contracts side by side | ESMA |
 | Weather | Map of country temperatures vs normal or vs the previous ECMWF run (by day or week, ~15 days ahead), outlook table, per-country chart with the ensemble range | ECMWF HRES/ENS + ERA5 via Open-Meteo |
+| Guide | Hand-written guide to European gas markets, linking to the charts on the other tabs | – |
 | Sources | Every source, its terms, and how fresh each dataset is | all |
 
 A **GWh | mcm** toggle in the header switches Storage, LNG, Flows and Events between energy and volume.
@@ -80,6 +81,12 @@ one, look up its venue MIC and product code in the register (`tv_mic`, `wp_vpcod
 TWh on the site. EEX reported some early weeks in lots, which can't be converted to energy, so those weeks are left
 out and the page says so. ICE Endex's older reports are labelled `OTHER` but are MWh (`other_is_mwh: true`).
 First run: *Actions → backfill* with datasets `esma_cot` (a couple of minutes).
+
+## Guide tab (`site/guide.html`)
+
+A static, hand-written guide to European gas markets. It loads no data. When adding a section, give its heading an `id` and add a
+matching link to the contents list at the top of the file. Links can point straight at a chart: `lng.html#card-country`, or
+`flows.html?group=Norway#card-group` to open a route group on the Flows tab.
 
 ## Choosing ENTSOG points
 

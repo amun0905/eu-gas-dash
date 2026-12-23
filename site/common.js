@@ -23,7 +23,7 @@
   let rerender = null;
 
   const PAGES = [["index.html", "Storage"], ["lng.html", "LNG"], ["flows.html", "Flows"],
-                 ["events.html", "Events"], ["auctions.html", "Auctions"], ["cot.html", "CoT"], ["weather.html", "Weather"], ["sources.html", "Sources"]];
+                 ["events.html", "Events"], ["auctions.html", "Auctions"], ["cot.html", "CoT"], ["weather.html", "Weather"], ["guide.html", "Guide"], ["sources.html", "Sources"]];
 
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   // Categorical slots in fixed order (validated palette); colour follows the entity, never its rank.
@@ -42,7 +42,9 @@
     const nav = PAGES.map(([href, name]) => `<a href="${href}${location.search}"${href === active ? ' aria-current="page"' : ""}>${name}</a>`).join("");
     const el = document.querySelector("header");
     el.insertAdjacentHTML("afterbegin", `<h1>European Gas</h1><nav class="tabs" aria-label="Pages">${nav}</nav>`);
-    if (!["auctions.html", "sources.html", "weather.html"].includes(active)) {
+    const tabs = el.querySelector("nav.tabs"), here = tabs.querySelector('[aria-current="page"]');
+    if (here) tabs.scrollLeft = here.offsetLeft - tabs.offsetLeft - 40;   // phones: keep the open tab in view
+    if (!["auctions.html", "sources.html", "weather.html", "guide.html"].includes(active)) {
       // Label the toggle with the units the page actually shows (CoT is all stocks of energy: TWh / bcm).
       const [eL, vL] = active === "cot.html" ? ["TWh", "bcm"] : ["GWh", "mcm"];
       el.insertAdjacentHTML("beforeend", `<div class="seg" role="group" aria-label="Units" id="unit-toggle" title="Volumes use ${KWH_PER_M3.eu} kWh/m³ (GB: National Gas published volumes)">
@@ -175,18 +177,28 @@
     return () => g.querySelector('[aria-pressed="true"]')?.dataset.v;
   }
 
+  // Links like flows.html?group=Norway#card-group: the browser jumps before the data has filled the page,
+  // so go to the card again once it has, clear of the sticky header.
+  function scrollToHash() {
+    const el = location.hash && document.getElementById(location.hash.slice(1));
+    if (!el) return;
+    el.style.scrollMarginTop = `${document.querySelector("header").offsetHeight + 12}px`;
+    el.scrollIntoView();
+  }
+
   async function boot(active, name, render) {
     header(active);
     let last = null;
     rerender = () => { if (last) { applyUnits(); render(last); } };
     const run = async () => {
       try {
-        const data = await load(name);
+        const data = await load(name), first = !last;
         last = data;
         banner("");
         render(data);
         applyUnits();
         footer(data, VOL ? `Volumes at ${KWH_PER_M3.eu} kWh/m³ (GB: as published by National Gas).` : "");
+        if (first) scrollToHash();
       } catch (err) {
         console.error(err);
         banner(`Could not load data (${err.message}). The pipeline may not have run yet.`);
@@ -197,5 +209,5 @@
   }
 
   window.GD = { c, ca, uF, uS, uG, nf, sf, dp, isVol: () => VOL, KWH_PER_M3, BASE, css, slot, num, signed, esc, fmtDay, fmtDayY, fmtDT, base, line, area, pairs, axisTooltip, chart,
-                table, seriesTable, fillTable, seg, boot, load, banner, footer };
+                table, seriesTable, fillTable, seg, header, boot, load, banner, footer };
 })();
